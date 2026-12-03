@@ -18,7 +18,7 @@ ctx.imageSmoothingEnabled = false;
 // colonna "fermo"); se il file manca si vede un rettangolo del colore indicato.
 // Le posizioni non stanno qui ma in mappa.json (Maiusc+clic in modalità modifica).
 const NPCS = [
-  { img: 'npc1.png', color: '#c04040', verso: 3, dialog: [
+  { img: 'pg/girl_2.png', color: '#c04040', verso: 3, dialog: [
     { t: "Ciao! Benvenuto in ufficio." },
     { t: "Hai già preso il caffè\nstamattina?",
       choices: [
@@ -26,10 +26,10 @@ const NPCS = [
         { label: "No", reply: [{ t: "Corri alla macchinetta\nprima che sia tardi!" }] },
       ] },
   ] },
-  { img: 'npc2.png', color: '#40a040', dialog: [
+  { img: 'pg/old_man.png', color: '#40a040', dialog: [
     { t: "Sono il secondo NPC.\nCambia il mio dialogo!" },
   ] },
-  { img: 'npc3.png', color: '#c0a030', dialog: [
+  { img: 'pg/guitar_boy.png', color: '#c0a030', dialog: [   // guarda solo in giù
     { t: "Sono il terzo NPC.\nCambia il mio dialogo!" },
   ] },
 ];
@@ -166,15 +166,19 @@ function update() {
     if (player.px === player.x*T && player.py === player.y*T) player.moving = false;
     return;
   }
+  if (player.turn > 0) { player.turn--; return; }      // breve pausa dopo essersi girato
   const k = held.has('ArrowDown') ? 0 : held.has('ArrowUp') ? 1 :
             held.has('ArrowLeft') ? 2 : held.has('ArrowRight') ? 3 : -1;
-  if (k < 0) return;
+  if (k < 0) { player.walking = false; return; }
+  // Da fermo, una direzione nuova prima gira il personaggio sul posto:
+  // un tocco breve gira e basta, tenendo premuto dopo la pausa cammina.
+  // Se sta già camminando, invece, cambia direzione senza fermarsi.
+  if (k !== player.dir && !player.walking) { player.dir = k; player.turn = 8; return; }
   player.dir = k;
   const [dx, dy] = D[k];
   const nx = player.x + dx, ny = player.y + dy;
-  if (edit ? nx >= 0 && ny >= 0 && nx < W && ny < H : walkable(nx, ny)) {
-    player.x = nx; player.y = ny; player.moving = true;
-  }
+  player.walking = edit ? nx >= 0 && ny >= 0 && nx < W && ny < H : walkable(nx, ny);
+  if (player.walking) { player.x = nx; player.y = ny; player.moving = true; }
 }
 
 function camera(pos, view, size) {
@@ -185,9 +189,12 @@ function camera(pos, view, size) {
 function drawChar(c, image, frame, color) {
   const x = c.px - camX, y = c.py - camY;
   if (image) {
-    const rows = Math.floor(image.height / FH), cols = Math.floor(image.width / FW);
+    // altezza del fotogramma: se il foglio ha 4 righe la ricava dall'immagine
+    // (24 px per i nostri sprite, 32 per quelli GBACOP), altrimenti è una riga sola
+    const fh = image.height >= 4*FH ? image.height / 4 : image.height;
+    const rows = Math.floor(image.height / fh), cols = Math.floor(image.width / FW);
     const row = c.dir < rows ? c.dir : 0, col = frame < cols ? frame : 0;
-    ctx.drawImage(image, col*FW, row*FH, FW, FH, x, y - (FH - T), FW, FH);
+    ctx.drawImage(image, col*FW, row*fh, FW, fh, x, y - (fh - T), FW, fh);
   } else {                                             // segnaposto se manca il PNG
     const bob = frame ? 1 : 0;
     ctx.fillStyle = color; ctx.fillRect(x + 3, y - 4 - bob, 10, 18);
