@@ -1,6 +1,7 @@
 # Dialoghi
 
-Un file per personaggio, più `mosse.js` per le tue mosse in battaglia.
+Un file per personaggio, più `mosse.js` per le tue mosse in battaglia e
+`cartelli.js` per i cartelli da leggere (si piazzano con Ctrl+clic in modalità modifica).
 Dopo una modifica salva e ricarica la pagina (Ctrl+F5 se non cambia niente).
 
 ## Come si scrive un dialogo
