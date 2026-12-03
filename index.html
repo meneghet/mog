@@ -151,7 +151,10 @@ addEventListener('keydown', e => {
 // Avvia il dialogo con un NPC o un cartello (premendo A/Z davanti o camminandoci contro)
 function talkTo(n) {
   if (!n.cartello) n.dir = [1,0,3,2][player.dir];     // l'NPC si gira verso il giocatore
-  dlg = { queue: n.dialog.slice(), chars: 0, sel: 0, npc: n };
+  openDialog(n.dialog, n);
+}
+function openDialog(lines, npc) {
+  dlg = { queue: lines.slice(), box: newBox(lines[0].t), sel: 0, npc };
 }
 // NPC o cartello davanti al giocatore, se c'è (serve anche per il suggerimento "Parla")
 function npcInFront() {
@@ -167,19 +170,20 @@ function press(k) {
   const ok = k === 'z' || k === 'Enter';
   if (battle) { pressBattle(k, ok); return; }
   if (dlg) {
-    const cur = dlg.queue[0], done = dlg.chars >= cur.t.length;
+    const cur = dlg.queue[0], done = boxDone(dlg.box);
     if (cur.choices && done) {
       if (k === 'ArrowUp') dlg.sel = Math.max(0, dlg.sel - 1);
       if (k === 'ArrowDown') dlg.sel = Math.min(cur.choices.length - 1, dlg.sel + 1);
     }
     if (ok) {
-      if (!done) { dlg.chars = cur.t.length; return; }   // salta l'animazione del testo
+      if (!boxPress(dlg.box)) return;                  // finisce di scrivere o fa scorrere
       dlg.queue.shift();
       if (cur.sfida) { const n = dlg.npc; dlg = null; startBattle(n, cur.sfida); return; }
       if (cur.choices) dlg.queue.unshift(...cur.choices[dlg.sel].reply);
       if (cur.sorte) dlg.queue.unshift(...(Math.random() < cur.sorte.p ? cur.sorte.si : cur.sorte.no));
-      dlg.chars = 0; dlg.sel = 0;
-      if (!dlg.queue.length) {
+      dlg.sel = 0;
+      if (dlg.queue.length) dlg.box = newBox(dlg.queue[0].t);
+      else {
         dlg.npc.dir = dlg.npc.verso; dlg = null;       // l'NPC torna dritto (i cartelli non hanno verso: niente)
         // dimentica le frecce tenute: altrimenti camminando contro l'NPC
         // il dialogo ripartirebbe subito. Per muoversi si ripreme la freccia.
@@ -205,13 +209,13 @@ const rnd = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
 function startBattle(n, key) {
   const s = SFIDE[key];
   battle = { s, npc: n, foe: s.grinta, foeShow: s.grinta, me: GRINTA, meShow: GRINTA,
-             usi: MOSSE.map(m => m.usi ?? Infinity), sel: 0, chars: 0,
-             queue: [{ t: s.nome + ' ti sfida!' }], end: null,
+             usi: MOSSE.map(m => m.usi ?? Infinity), sel: 0,
+             queue: [{ t: s.nome + ' ti sfida!' }], box: newBox(s.nome + ' ti sfida!'), end: null,
              fade: 30, fadeOut: 0, shake: null, strum: 0, effetto: null };
 }
 function showNext() {
-  battle.chars = 0;
   const m = battle.queue[0];
+  battle.box = newBox(m.t);
   if (m && m.fx) m.fx();
 }
 // Il giocatore sceglie la mossa i: prepara tutti i messaggi del turno,
@@ -251,7 +255,7 @@ function pressBattle(k, ok) {
   if (b.fade > 0 || b.fadeOut > 0) return;
   if (b.queue.length) {                                // messaggi: A va avanti
     if (!ok) return;
-    if (b.chars < b.queue[0].t.length) { b.chars = b.queue[0].t.length; return; }
+    if (!boxPress(b.box)) return;
     b.queue.shift();
     if (b.queue.length) showNext();
     else if (b.end) b.fadeOut = 30;
@@ -269,13 +273,13 @@ function endBattle() {
   battle = null;
   forgetArrows();
   b.npc.dir = [1,0,3,2][player.dir];
-  dlg = { queue: b.s[b.end].slice(), chars: 0, sel: 0, npc: b.npc };
+  openDialog(b.s[b.end], b.npc);
 }
 function updateBattle() {
   const b = battle;
   if (b.fade > 0) b.fade--;
   if (b.fadeOut > 0 && --b.fadeOut === 0) { endBattle(); return; }
-  if (b.queue.length) b.chars += 0.7;
+  if (b.queue.length) boxUpdate(b.box, 0.7);
   // le barre della grinta scendono piano invece che di colpo
   b.foeShow += Math.sign(b.foe - b.foeShow) * Math.min(0.3, Math.abs(b.foe - b.foeShow));
   b.meShow += Math.sign(b.me - b.meShow) * Math.min(0.3, Math.abs(b.me - b.meShow));
@@ -302,7 +306,7 @@ cv.addEventListener('pointerdown', e => {
   const b = dlg.choiceBox;
   if (b) {                                             // scelte visibili: conta solo il tocco su una scelta
     if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) return;
-    dlg.sel = Math.max(0, Math.min(b.n - 1, Math.floor((y - b.y - 4) / 14)));
+    dlg.sel = Math.max(0, Math.min(b.n - 1, Math.floor((y - b.y - 3) / 16)));
   }
   press('z'); held.delete('z');
 });
@@ -349,7 +353,7 @@ cv.addEventListener('mousedown', e => {
 
 function update() {
   if (battle) { updateBattle(); return; }
-  if (dlg) { dlg.chars += 0.5; return; }               // velocità del testo
+  if (dlg) { boxUpdate(dlg.box, 0.6); return; }        // velocità del testo
   if (player.moving) {
     const [dx, dy] = D[player.dir];
     player.px += dx; player.py += dy; player.step++;
@@ -398,29 +402,114 @@ function drawChar(c, image, frame, color) {
   }
 }
 
-function drawDialog() {
-  const cur = dlg.queue[0];
-  ctx.fillStyle = '#fff'; ctx.fillRect(4, 112, 232, 44);
-  ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(4.5, 112.5, 231, 43);
-  ctx.fillStyle = '#000'; ctx.font = '10px monospace'; ctx.textBaseline = 'top';
-  cur.t.slice(0, Math.floor(dlg.chars)).split('\n')
-       .forEach((l, i) => ctx.fillText(l, 12, 118 + i*14));
-  const done = dlg.chars >= cur.t.length;
-  dlg.choiceBox = null;
-  if (done && !cur.choices && Math.floor(Date.now() / 400) % 2) {   // ▼ lampeggiante: "vai avanti"
-    ctx.beginPath(); ctx.moveTo(222, 146); ctx.lineTo(230, 146); ctx.lineTo(226, 151); ctx.fill();
+// ---- Testo e riquadri in stile GBA ----
+// Font pixel "monogram" (CC0, vedi font/LICENSE.txt): 6 px per lettera, nitido a 16 px.
+// Ogni lettera si disegna una volta su un canvas a parte togliendo le sfumature,
+// poi si copia: così il testo resta a pixel netti. La lettera occupa 16 px in altezza,
+// con le maiuscole tra la riga 4 e la 13.
+const FONT = 'monogram', CW = 6;
+const INK = '#484848', SHADOW = '#d0d0c8';          // testo scuro con ombra chiara
+const glyphs = new Map();
+function glyph(ch, color) {
+  let g = glyphs.get(color + ch);
+  if (!g) {
+    g = document.createElement('canvas'); g.width = CW + 2; g.height = 16;
+    const c = g.getContext('2d');
+    c.font = '16px ' + FONT + ', monospace'; c.textBaseline = 'top'; c.fillStyle = color;
+    c.fillText(ch, 0, 0);
+    const d = c.getImageData(0, 0, g.width, g.height);
+    for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 100 ? 255 : 0;
+    c.putImageData(d, 0, 0);
+    glyphs.set(color + ch, g);
   }
+  return g;
+}
+// Scrive s con l'angolo in alto a sinistra in (x, y); l'ombra va a destra, sotto e in diagonale
+function text(s, x, y, color = INK, shadow = SHADOW) {
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === ' ') continue;
+    const gx = x + i*CW;
+    if (shadow) {
+      const sg = glyph(s[i], shadow);
+      ctx.drawImage(sg, gx + 1, y); ctx.drawImage(sg, gx, y + 1); ctx.drawImage(sg, gx + 1, y + 1);
+    }
+    ctx.drawImage(glyph(s[i], color), gx, y);
+  }
+}
+// Rettangolo con gli angoli smussati di un pixel
+function roundRect(x, y, w, h, color) {
+  ctx.fillStyle = color; ctx.fillRect(x + 1, y, w - 2, h); ctx.fillRect(x, y + 1, w, h - 2);
+}
+// Riquadro: contorno scuro, cornice azzurra, fondo bianco
+function frame(x, y, w, h) {
+  roundRect(x, y, w, h, '#405068');
+  roundRect(x + 1, y + 1, w - 2, h - 2, '#90c0f0');
+  roundRect(x + 3, y + 3, w - 6, h - 6, '#f8f8f8');
+}
+// Freccia rossa: in giù = "vai avanti", a destra = cursore delle scelte
+function arrowDown(x, y) {
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = '#f0b0a0'; ctx.fillRect(x + i + 1, y + i + 1, 7 - 2*i, 1);
+    ctx.fillStyle = '#e04030'; ctx.fillRect(x + i, y + i, 7 - 2*i, 1);
+  }
+}
+function arrowRight(x, y) {
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = SHADOW; ctx.fillRect(x + i + 1, y + i + 1, 1, 7 - 2*i);
+    ctx.fillStyle = INK; ctx.fillRect(x + i, y + i, 1, 7 - 2*i);
+  }
+}
+
+// Testo che si scrive una lettera alla volta, 2 righe visibili. Se ha più righe,
+// a fine seconda riga si aspetta A e le righe scorrono in su.
+const newBox = t => ({ t, chars: 0, top: 0, scroll: 0 });
+function boxLimit(b) {                                 // fin dove si scrive prima di scorrere
+  let i = -1;
+  for (let n = 0; n < b.top + 2; n++) { i = b.t.indexOf('\n', i + 1); if (i < 0) return b.t.length; }
+  return i;
+}
+function boxUpdate(b, speed) {
+  if (b.scroll > 0) { if (--b.scroll === 0) b.top++; return; }
+  b.chars = Math.min(boxLimit(b), b.chars + speed);
+}
+const boxDone = b => !b.scroll && b.chars >= b.t.length;
+// A: finisce subito le righe visibili, poi fa scorrere; true = testo finito
+function boxPress(b) {
+  if (b.scroll) return false;
+  const lim = boxLimit(b);
+  if (b.chars < lim) { b.chars = lim; return false; }
+  if (lim < b.t.length) { b.scroll = 8; b.chars = lim + 1; return false; }
+  return true;
+}
+// Disegna il testo con la prima riga in (x, y); arrow = mostra la freccia quando aspetta A
+function boxDraw(b, x, y, arrow) {
+  const lines = b.t.slice(0, Math.floor(b.chars)).split('\n');
+  const off = b.scroll ? (8 - b.scroll) * 2 : 0;
+  ctx.save(); ctx.beginPath(); ctx.rect(x - 4, y + 1, 230, 31); ctx.clip();
+  for (let i = b.top; i < Math.min(lines.length, b.top + 3); i++) text(lines[i], x, y + (i - b.top)*16 - off);
+  ctx.restore();
+  if (arrow && !b.scroll && b.chars >= boxLimit(b)) {
+    const row = Math.min(lines.length - 1 - b.top, 1);
+    arrowDown(x + lines[lines.length - 1].length*CW + 3, y + row*16 + 8 + Math.floor(Date.now() / 250) % 2);
+  }
+}
+
+function drawDialog() {
+  const cur = dlg.queue[0], done = boxDone(dlg.box);
+  frame(2, 114, 236, 44);
+  boxDraw(dlg.box, 11, 117, !(cur.choices && done));
+  dlg.choiceBox = null;
   if (cur.choices && done) {
     // il riquadro delle scelte si allarga in base alla scelta più lunga
-    const h = cur.choices.length*14 + 8;
-    const w = Math.ceil(Math.max(...cur.choices.map(c => ctx.measureText('▶ ' + c.label).width))) + 14;
-    const bx = 236 - w;
-    dlg.choiceBox = { x: bx, y: 108 - h, w, h, n: cur.choices.length };   // per il tocco
-    ctx.fillStyle = '#fff'; ctx.fillRect(bx, 108-h, w, h);
-    ctx.strokeRect(bx + 0.5, 108.5-h, w - 1, h-1);
-    ctx.fillStyle = '#000';
-    cur.choices.forEach((c, i) =>
-      ctx.fillText((i === dlg.sel ? '▶ ' : '  ') + c.label, bx + 6, 108 - h + 5 + i*14));
+    const n = cur.choices.length, h = n*16 + 6;
+    const w = Math.max(...cur.choices.map(c => c.label.length))*CW + 24;
+    const bx = 238 - w, by = 113 - h;
+    dlg.choiceBox = { x: bx, y: by, w, h, n };        // per il tocco
+    frame(bx, by, w, h);
+    cur.choices.forEach((c, i) => {
+      if (i === dlg.sel) arrowRight(bx + 7, by + 7 + i*16);
+      text(c.label, bx + 15, by + 2 + i*16);
+    });
   }
 }
 
@@ -438,21 +527,18 @@ function drawTalkHint() {
   ctx.fillStyle = '#d02030'; ctx.fillRect(sx + 4, sy + 2, 2, 5); ctx.fillRect(sx + 4, sy + 8, 2, 1);
   const azione = n.azione || (n.cartello ? 'leggere' : 'parlare');   // es. azione: 'entrare' per le porte
   const t = touch ? 'Tocca PARLA per ' + azione : 'Premi Z o Invio per ' + azione;
-  ctx.font = '8px monospace'; ctx.textBaseline = 'top';
-  const w = ctx.measureText(t).width + 8;
-  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect((SW - w) / 2, SH - 13, w, 11);
-  ctx.fillStyle = '#fff'; ctx.fillText(t, (SW - w) / 2 + 4, SH - 11);
+  const w = t.length*CW + 10, x = Math.floor((SW - w) / 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(x, SH - 15, w, 13);
+  text(t, x + 5, SH - 17, '#f8f8f8', '#505050');
 }
 
-function panel(x, y, w, h) {
-  ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-}
 function grintaBar(x, y, w, val, max) {
-  const r = Math.max(0, val / max);
-  ctx.fillStyle = '#404040'; ctx.fillRect(x, y, w, 5);
-  ctx.fillStyle = r > 0.5 ? '#40c048' : r > 0.2 ? '#e0c020' : '#e04030';
-  ctx.fillRect(x + 1, y + 1, Math.round((w - 2) * r), 3);
+  const r = Math.max(0, val / max), fill = Math.round((w - 2) * r);
+  roundRect(x, y, w, 6, '#405068');
+  ctx.fillStyle = '#506070'; ctx.fillRect(x + 1, y + 1, w - 2, 4);
+  ctx.fillStyle = r > 0.5 ? '#58d080' : r > 0.2 ? '#f0c830' : '#f05838';
+  ctx.fillRect(x + 1, y + 1, fill, 4);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x + 1, y + 1, fill, 1);   // riflesso
 }
 
 // Schermata di battaglia: avversario in alto a destra, tu di spalle in basso a sinistra
@@ -478,33 +564,32 @@ function drawBattle() {
     else { ctx.fillStyle = '#3050c0'; ctx.fillRect(54 + dx('me'), 72, 20, 40); }
   }
 
-  ctx.textBaseline = 'top';
-  panel(6, 8, 104, 26);                                // grinta avversario
-  ctx.fillStyle = '#000'; ctx.font = 'bold 9px monospace'; ctx.fillText(s.nome, 11, 11);
-  ctx.font = '7px monospace'; ctx.fillText('GRINTA', 11, 23);
-  grintaBar(42, 24, 62, b.foeShow, s.grinta);
-  panel(128, 78, 106, 30);                             // la tua grinta
-  ctx.fillStyle = '#000'; ctx.font = 'bold 9px monospace'; ctx.fillText('TU', 133, 81);  ctx.font = '7px monospace'; ctx.fillText('GRINTA', 133, 93);
-  grintaBar(164, 94, 64, b.meShow, GRINTA);
-  ctx.textAlign = 'right'; ctx.fillText(Math.round(b.meShow) + '/' + GRINTA, 228, 82); ctx.textAlign = 'left';
+  frame(4, 6, 110, 32);                                // grinta avversario
+  text(s.nome, 10, 5);
+  text('GRINTA', 10, 18);
+  grintaBar(50, 26, 58, b.foeShow, s.grinta);
+  frame(124, 72, 112, 36);                             // la tua grinta
+  text('TU', 130, 71);
+  const num = Math.round(b.meShow) + '/' + GRINTA;
+  text(num, 230 - num.length*CW, 71);
+  text('GRINTA', 130, 86);
+  grintaBar(170, 94, 60, b.meShow, GRINTA);
 
-  panel(4, 112, 232, 44);
-  ctx.fillStyle = '#000'; ctx.font = '10px monospace';
   b.cells = null;
   if (b.queue.length) {                                // messaggio
-    const cur = b.queue[0];
-    cur.t.slice(0, Math.floor(b.chars)).split('\n').forEach((l, i) => ctx.fillText(l, 12, 118 + i*14));
-    if (b.chars >= cur.t.length && Math.floor(Date.now() / 400) % 2) {
-      ctx.beginPath(); ctx.moveTo(222, 146); ctx.lineTo(230, 146); ctx.lineTo(226, 151); ctx.fill();
-    }
+    frame(2, 114, 236, 44);
+    boxDraw(b.box, 11, 117, true);
   } else if (!b.end) {                                 // menu delle mosse, 2x2
-    (touch ? 'Tocca una\nmossa' : 'Cosa fai?').split('\n').forEach((l, i) => ctx.fillText(l, 12, 120 + i*14));
-    ctx.beginPath(); ctx.moveTo(88.5, 116); ctx.lineTo(88.5, 152); ctx.stroke();
+    frame(2, 114, 92, 44);
+    (touch ? 'Tocca una\nmossa' : 'Cosa fai?').split('\n').forEach((l, i) => text(l, 11, 117 + i*16));
+    frame(92, 114, 146, 44);
     b.cells = MOSSE.map((m, i) => {
-      const c = { x: 92 + (i % 2) * 72, y: 114 + Math.floor(i / 2) * 20, w: 72, h: 20 };
+      const col = i % 2, row = Math.floor(i / 2);
+      const c = { x: 94 + col*71, y: 114 + row*22, w: 71, h: 22 };   // zona da toccare
+      const lx = 108 + col*66, ly = 117 + row*16;
+      if (i === b.sel) arrowRight(lx - 9, ly + 5);
       const label = m.usi ? m.nome + ' x' + b.usi[i] : m.nome;
-      ctx.fillStyle = m.usi && !b.usi[i] ? '#999' : '#000';
-      ctx.fillText((i === b.sel ? '▶ ' : '  ') + label, c.x + 2, c.y + 5);
+      text(label, lx, ly, m.usi && !b.usi[i] ? '#a0a0a0' : INK);
       return c;
     });
   }
@@ -559,18 +644,19 @@ function draw() {
   if (dlg) drawDialog();
   if (msgT > 0) {
     msgT--;
-    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, SH - 12, SW, 12);
-    ctx.fillStyle = '#ff0'; ctx.font = '8px monospace'; ctx.textBaseline = 'top';
-    ctx.fillText(msg, 2, SH - 10);
+    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, SH - 15, SW, 15);
+    text(msg, 4, SH - 17, '#f8f040', '#505050');
   }
 }
 
 function load(src) {
   return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
 }
+const fontReady = new FontFace(FONT, 'url(font/monogram-extended.ttf)').load()
+  .then(f => document.fonts.add(f)).catch(() => {});   // se manca si usa monospace
 const fileMap = fetch('mappa.json', { cache: 'no-store' })
   .then(r => r.ok ? r.json() : null).catch(() => null);
-Promise.all([load('img/citta.png'), load('img/player.png'), Promise.all(npcs.map(n => load(n.img))), fileMap])
+Promise.all([load('img/citta.png'), load('img/player.png'), Promise.all(npcs.map(n => load(n.img))), fileMap, fontReady])
 .then(([a, b, imgs, m]) => {
   bg = a; playerImg = b;
   npcs.forEach((n, i) => n.image = imgs[i]);

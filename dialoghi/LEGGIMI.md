@@ -18,7 +18,8 @@ dialog: [
 ]
 ```
 
-- `\n` va a capo. Stanno al massimo 3 righe per riquadro e circa 30 caratteri per riga.
+- `\n` va a capo. Si vedono 2 righe alla volta: se ne scrivi di più, dopo la seconda
+  il gioco aspetta A e il testo scorre in su. Al massimo circa 35 caratteri per riga.
 - Le virgolette dentro il testo: se il testo è tra `"..."` puoi usare l'apostrofo (`all'orto`) ma non `"`.
 - Dopo ogni `}` o `]` serve la virgola se segue altro.
 - `sorte: { p: 0.1, si: [...], no: [...] }` su un riquadro: estrazione a caso (vedi `vecchio.js`).
