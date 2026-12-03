@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Gioco</title>
+<style>
+  body{margin:0;background:#000;display:flex;justify-content:center;align-items:center;height:100vh}
+  canvas{width:720px;height:480px;image-rendering:pixelated}
+</style></head><body>
+<canvas id="c" width="240" height="160"></canvas>
+<script>
+const T = 16, SW = 240, SH = 160;  // tile 16px, schermo 240x160
+// Spritesheet del personaggio: colonne = fotogrammi (fermo, passo 1, passo 2),
+// righe = direzioni (giù, su, sinistra, destra). Se c'è una riga sola, la usa per tutte.
+const FW = 16, FH = 24;            // dimensione di un frame del personaggio nello spritesheet
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+// GLI NPC: uno per voce. img = spritesheet (stesso formato del giocatore, basta la
+// colonna "fermo"); se il file manca si vede un rettangolo del colore indicato.
+// Le posizioni non stanno qui ma in mappa.json (Maiusc+clic in modalità modifica).
+const NPCS = [
+  { img: 'npc1.png', color: '#c04040', verso: 3, dialog: [
+    { t: "Ciao! Benvenuto in ufficio." },
+    { t: "Hai già preso il caffè\nstamattina?",
+      choices: [
+        { label: "Sì", reply: [{ t: "Ottimo, allora sei\noperativo!" }] },
+        { label: "No", reply: [{ t: "Corri alla macchinetta\nprima che sia tardi!" }] },
+      ] },
+  ] },
+  { img: 'npc2.png', color: '#40a040', dialog: [
+    { t: "Sono il secondo NPC.\nCambia il mio dialogo!" },
+  ] },
+  { img: 'npc3.png', color: '#c0a030', dialog: [
+    { t: "Sono il terzo NPC.\nCambia il mio dialogo!" },
+  ] },
+];
+
+// Muri, posizione NPC e partenza (modalità modifica: tasto C).
+// Ogni modifica si salva nel browser; il tasto E la esporta in mappa.json.
+// All'avvio vale il salvataggio del browser, se c'è; altrimenti mappa.json.
+const blocked = new Set();
+let start = [2, 2];
+let fileHandle = null, msg = '', msgT = 0;
+
+let W = 15, H = 10;                // aggiornati in base alla grandezza di citta.png
+let bg = null, playerImg = null;
+let dlg = null, edit = false, camX = 0, camY = 0;
+const held = new Set();
+
+const D = [[0,1],[0,-1],[-1,0],[1,0]];  // giù, su, sinistra, destra
+const player = { dir: 0, moving: false, step: 0 };
+// verso = direzione in cui guarda quando nessuno gli parla (0 giù, 1 su, 2 sinistra, 3 destra);
+// si può mettere in una voce di NPCS, es. { verso: 2, ... }
+const npcs = NPCS.map(d => ({ verso: 0, ...d, on: false, image: null }));  // on = sulla mappa
+npcs.forEach(n => n.dir = n.verso);
+const npcAt = (x, y) => npcs.find(n => n.on && n.x === x && n.y === y);
+function place(c, x, y) { c.x = x; c.y = y; c.px = x*T; c.py = y*T; c.moving = false; }
+place(player, start[0], start[1]);
+// "salvato" = quando è stata fatta l'ultima modifica: all'avvio vince la versione più recente
+function mapData() {
+  return { salvato: lastEdit, muri: [...blocked].sort(),
+           npcs: npcs.map(n => n.on ? [n.x, n.y] : null), start };
+}
+let lastEdit = 0;
+function applyMap(m) {
+  blocked.clear();
+  (m.muri || []).forEach(k => blocked.add(k));
+  if (m.start) { start = m.start; place(player, start[0], start[1]); }
+  npcs.forEach((n, i) => {
+    const p = m.npcs ? m.npcs[i] : (i === 0 ? m.npc : null);   // m.npc = vecchio formato
+    n.on = !!p;
+    if (p) place(n, p[0], p[1]);
+  });
+  lastEdit = m.salvato || 0;
+}
+function persist() { lastEdit = Date.now(); localStorage.setItem('gioco', JSON.stringify(mapData())); }
+function notice(t) { msg = t; msgT = 150; }
+
+// Salva mappa.json: in Chrome/Edge scrive direttamente il file (la prima volta
+// chiede dove: scegli la cartella "gioco"), negli altri browser lo scarica.
+async function exportMap() {
+  const text = JSON.stringify(mapData(), null, 1);
+  try {
+    if (window.showSaveFilePicker) {
+      fileHandle = fileHandle || await showSaveFilePicker({ suggestedName: 'mappa.json',
+        types: [{ description: 'Mappa', accept: { 'application/json': ['.json'] } }] });
+      const w = await fileHandle.createWritable();
+      await w.write(text); await w.close();
+      notice('Salvato in ' + fileHandle.name);
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.download = 'mappa.json'; a.click();
+      notice('Scaricato: spostalo in gioco/');
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') notice('Errore nel salvataggio');
+  }
+}
+
+function walkable(x, y) {
+  if (x < 0 || y < 0 || x >= W || y >= H) return false;
+  if (blocked.has(x + ',' + y)) return false;
+  return !npcAt(x, y);
+}
+
+const keyOf = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+addEventListener('keydown', e => {
+  const k = keyOf(e);
+  held.add(k);
+  if (k.startsWith('Arrow')) e.preventDefault();
+  const ok = k === 'z' || k === 'Enter';
+  if (dlg) {
+    const cur = dlg.queue[0], done = dlg.chars >= cur.t.length;
+    if (cur.choices && done) {
+      if (k === 'ArrowUp') dlg.sel = Math.max(0, dlg.sel - 1);
+      if (k === 'ArrowDown') dlg.sel = Math.min(cur.choices.length - 1, dlg.sel + 1);
+    }
+    if (ok) {
+      if (!done) { dlg.chars = cur.t.length; return; }   // salta l'animazione del testo
+      dlg.queue.shift();
+      if (cur.choices) dlg.queue.unshift(...cur.choices[dlg.sel].reply);
+      dlg.chars = 0; dlg.sel = 0;
+      if (!dlg.queue.length) { dlg.npc.dir = dlg.npc.verso; dlg = null; }  // torna dritto
+    }
+    return;
+  }
+  if (k === 'c') { edit = !edit; return; }
+  if (k === 'e' && edit) { exportMap(); return; }
+  if (ok && !player.moving && !edit) {
+    const [dx, dy] = D[player.dir];
+    const n = npcAt(player.x + dx, player.y + dy);
+    if (n) {
+      n.dir = [1,0,3,2][player.dir];                    // l'NPC si gira verso il giocatore
+      dlg = { queue: n.dialog.slice(), chars: 0, sel: 0, npc: n };
+    }
+  }
+});
+addEventListener('keyup', e => held.delete(keyOf(e)));
+
+// Modalità modifica: clic = muro sì/no, tasto destro = punto di partenza,
+// Maiusc+clic = mette il primo NPC non ancora piazzato / toglie l'NPC cliccato
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousedown', e => {
+  if (!edit) return;
+  const r = cv.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - r.left) / r.width * SW + camX) / T);
+  const y = Math.floor(((e.clientY - r.top) / r.height * SH + camY) / T);
+  if (x < 0 || y < 0 || x >= W || y >= H) return;
+  const key = x + ',' + y;
+  if (e.button === 2) { start = [x, y]; place(player, x, y); }
+  else if (e.shiftKey) {
+    const here = npcAt(x, y), free = npcs.find(n => !n.on);
+    if (here) here.on = false;
+    else if (free) { free.on = true; place(free, x, y); }
+    else { notice('Tutti gli NPC sono già piazzati'); return; }
+  }
+  else blocked.has(key) ? blocked.delete(key) : blocked.add(key);
+  persist();
+});
+
+function update() {
+  if (dlg) { dlg.chars += 0.5; return; }               // velocità del testo
+  if (player.moving) {
+    const [dx, dy] = D[player.dir];
+    player.px += dx; player.py += dy; player.step++;
+    if (player.px === player.x*T && player.py === player.y*T) player.moving = false;
+    return;
+  }
+  const k = held.has('ArrowDown') ? 0 : held.has('ArrowUp') ? 1 :
+            held.has('ArrowLeft') ? 2 : held.has('ArrowRight') ? 3 : -1;
+  if (k < 0) return;
+  player.dir = k;
+  const [dx, dy] = D[k];
+  const nx = player.x + dx, ny = player.y + dy;
+  if (edit ? nx >= 0 && ny >= 0 && nx < W && ny < H : walkable(nx, ny)) {
+    player.x = nx; player.y = ny; player.moving = true;
+  }
+}
+
+function camera(pos, view, size) {
+  const max = size - view;
+  return max < 0 ? max / 2 : Math.max(0, Math.min(max, pos + T/2 - view/2));
+}
+
+function drawChar(c, image, frame, color) {
+  const x = c.px - camX, y = c.py - camY;
+  if (image) {
+    const rows = Math.floor(image.height / FH), cols = Math.floor(image.width / FW);
+    const row = c.dir < rows ? c.dir : 0, col = frame < cols ? frame : 0;
+    ctx.drawImage(image, col*FW, row*FH, FW, FH, x, y - (FH - T), FW, FH);
+  } else {                                             // segnaposto se manca il PNG
+    const bob = frame ? 1 : 0;
+    ctx.fillStyle = color; ctx.fillRect(x + 3, y - 4 - bob, 10, 18);
+    const [dx, dy] = D[c.dir];
+    ctx.fillStyle = '#fff'; ctx.fillRect(x + 6 + dx*3, y - 1 + dy*2 - bob, 4, 2);
+  }
+}
+
+function drawDialog() {
+  const cur = dlg.queue[0];
+  ctx.fillStyle = '#fff'; ctx.fillRect(4, 112, 232, 44);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(4.5, 112.5, 231, 43);
+  ctx.fillStyle = '#000'; ctx.font = '10px monospace'; ctx.textBaseline = 'top';
+  cur.t.slice(0, Math.floor(dlg.chars)).split('\n')
+       .forEach((l, i) => ctx.fillText(l, 12, 118 + i*14));
+  if (cur.choices && dlg.chars >= cur.t.length) {
+    const h = cur.choices.length*14 + 8;
+    ctx.fillStyle = '#fff'; ctx.fillRect(170, 108-h, 66, h);
+    ctx.strokeRect(170.5, 108.5-h, 65, h-1);
+    ctx.fillStyle = '#000';
+    cur.choices.forEach((c, i) =>
+      ctx.fillText((i === dlg.sel ? '▶' : '  ') + c.label, 176, 108 - h + 5 + i*14));
+  }
+}
+
+function drawEditOverlay() {
+  ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const sx = x*T - camX, sy = y*T - camY;
+    if (blocked.has(x + ',' + y)) { ctx.fillStyle = 'rgba(255,0,0,0.45)'; ctx.fillRect(sx, sy, T, T); }
+    ctx.strokeRect(sx + 0.5, sy + 0.5, T - 1, T - 1);
+  }
+  ctx.font = '8px monospace'; ctx.textBaseline = 'top';
+  npcs.forEach((n, i) => {                             // numero di ogni NPC sopra la testa
+    if (!n.on) return;
+    const sx = n.px - camX, sy = n.py - camY - 18;
+    ctx.fillStyle = '#000'; ctx.fillRect(sx + 4, sy, 8, 9);
+    ctx.fillStyle = '#ff0'; ctx.fillText(String(i + 1), sx + 6, sy + 1);
+  });
+  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, SW, 21);
+  ctx.fillStyle = '#fff';
+  ctx.fillText('MODIFICA - clic muro, Maiusc+clic NPC', 2, 2);
+  ctx.fillText('destro partenza, E salva file, C esci', 2, 11);
+}
+
+function draw() {
+  camX = Math.round(camera(player.px, SW, W*T));
+  camY = Math.round(camera(player.py, SH, H*T));
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, SW, SH);
+  if (bg) ctx.drawImage(bg, -camX, -camY);
+  else { ctx.fillStyle = '#70c060'; ctx.fillRect(-camX, -camY, W*T, H*T); }
+  const pf = player.moving ? 1 + Math.floor(player.step / 8) % 2 : 0;
+  [...npcs.filter(n => n.on).map(n => [n, n.image, 0, n.color]), [player, playerImg, pf, '#3050c0']]
+    .sort((a, b) => a[0].py - b[0].py)               // chi è più in basso va disegnato sopra
+    .forEach(([c, i, f, col]) => drawChar(c, i, f, col));
+  if (edit) drawEditOverlay();
+  if (dlg) drawDialog();
+  if (msgT > 0) {
+    msgT--;
+    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, SH - 12, SW, 12);
+    ctx.fillStyle = '#ff0'; ctx.font = '8px monospace'; ctx.textBaseline = 'top';
+    ctx.fillText(msg, 2, SH - 10);
+  }
+}
+
+function load(src) {
+  return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+}
+const fileMap = fetch('mappa.json', { cache: 'no-store' })
+  .then(r => r.ok ? r.json() : null).catch(() => null);
+Promise.all([load('citta.png'), load('player.png'), Promise.all(npcs.map(n => load(n.img))), fileMap])
+.then(([a, b, imgs, m]) => {
+  bg = a; playerImg = b;
+  npcs.forEach((n, i) => n.image = imgs[i]);
+  if (bg) { W = Math.floor(bg.width / T); H = Math.floor(bg.height / T); }
+  const local = JSON.parse(localStorage.getItem('gioco') || 'null');
+  const newest = [local, m].filter(Boolean).sort((p, q) => (q.salvato || 0) - (p.salvato || 0))[0];
+  applyMap(newest || {});
+  (function loop() { update(); draw(); requestAnimationFrame(loop); })();
+});
+</script>
+</body></html>
