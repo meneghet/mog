@@ -601,8 +601,9 @@ function drawTalkHint() {
   ctx.fillStyle = '#fff'; ctx.fillRect(sx, sy, 10, 11);
   ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(sx + 0.5, sy + 0.5, 9, 10);
   ctx.fillStyle = '#d02030'; ctx.fillRect(sx + 4, sy + 2, 2, 5); ctx.fillRect(sx + 4, sy + 8, 2, 1);
+  if (!touch) return;                                  // da computer basta il "!"
   const azione = n.azione || (n.cartello ? 'leggere' : 'parlare');   // es. azione: 'entrare' per le porte
-  const t = touch ? 'Tocca PARLA per ' + azione : 'Premi Z o Invio per ' + azione;
+  const t = 'Tocca PARLA per ' + azione;
   const w = t.length*CW + 10, x = Math.floor((SW - w) / 2);
   ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(x, SH - 15, w, 13);
   text(t, x + 5, SH - 17, '#f8f8f8', '#505050');
