@@ -4,18 +4,15 @@ NPCS.push({
   img: 'img/pg/girl_2.png', color: '#c04040',
   verso: 3,                                   // da ferma guarda a destra
   dialog: [
-    // apertura diversa a caso, metà delle volte l'una e metà l'altra
-    { t: "Shh! Sto parlando\ncoi pomodori.", sorte: { p: 0.5,
-      si: [
-        { t: "Questo è Gianni, quello è\nAlberto. Alberto è timido." },
-      ],
-      no: [
-        { t: "Il vecchio là parla ancora\ndelle piscine? Altro che\npiscine, ci vuole un orto!" },
-      ] } },
+    { t: "Shh! Sto parlando\ncoi pomodori." },
     { t: "Sto lavorando all'orto\ncittadino, mi dai una mano?",
       choices: [
+        // Alberto lo presenta solo a chi accetta: a chi rifiuta lo nomina
+        // come se lo conoscessero tutti (è svampita, è voluto)
         { label: "Certo!", reply: [
-          { t: "Davvero?! Che bello!\nPrima però un piccolo test." },
+          { t: "Davvero?! Che bello!\nTi presento la squadra." },
+          { t: "Questo è Gianni, quello è\nAlberto. Alberto è timido." },
+          { t: "Prima però un piccolo test." },
           { t: "D'estate, quanta acqua\nvuole il basilico?",
             choices: [
               { label: "Tanta, ogni giorno", reply: [

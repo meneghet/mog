@@ -11,25 +11,7 @@ CARTELLI.push({
   ],
 });
 
-// C2: porta della casa a destra (15,7)
-CARTELLI.push({
-  azione: 'entrare',
-  dialog: [
-    { t: "È chiuso a chiave." },
-    { t: "Da dentro si sente qualcuno\nche prova la chitarra..." },
-  ],
-});
-
-// C3: porta dell'edificio grande (16,13)
-CARTELLI.push({
-  azione: 'entrare',
-  dialog: [
-    { t: "Sulla porta c'è scritto:\nSALA PROVE COMUNALE" },
-    { t: "Sotto, un foglio ingiallito:\nCHIUSO PER LAVORI" },
-  ],
-});
-
-// C4: porta della casa a sinistra (6,7)
+// C2: porta della casa in alto a destra (15,7)
 CARTELLI.push({
   azione: 'entrare',
   dialog: [
@@ -37,3 +19,38 @@ CARTELLI.push({
     { t: "Da una finestra urlano:\n«Non compriamo niente!»" },
   ],
 });
+
+// C3: porta dell'edificio grande in basso (16,13)
+CARTELLI.push({
+  azione: 'entrare',
+  dialog: [
+    { t: "La scuola è chiusa." },
+    { t: "Beh, è domenica." },
+  ],
+});
+
+// C4: porta della casa a sinistra, vicino al chitarrista (6,7)
+CARTELLI.push({
+  azione: 'entrare',
+  dialog: [
+    { t: "Sulla porta c'è scritto:\nSALA PROVE" },
+    { t: "Sotto, un foglio ingiallito:\nCHIUSO PER LAVORI" },
+  ],
+});
+
+// C5: cartello sulla staccionata sotto la scuola (16,16)
+CARTELLI.push({
+  dialog: [
+    { t: "SCUOLA\nOrario: dal lunedì al sabato,\ndalle 8 alle 13." },
+  ],
+});
+
+// C6 e C7: uscita dal sentiero in alto (12,0) e (13,0), stesso messaggio.
+// Non c'è nessun cartello disegnato: scatta quando provi a uscire.
+const USCITA = {
+  azione: 'uscire',
+  dialog: [
+    { t: "Meglio non allontanarsi\ndalla città, per ora." },
+  ],
+};
+CARTELLI.push(USCITA, USCITA);

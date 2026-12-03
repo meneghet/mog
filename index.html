@@ -207,7 +207,7 @@ function startBattle(n, key) {
   battle = { s, npc: n, foe: s.grinta, foeShow: s.grinta, me: GRINTA, meShow: GRINTA,
              usi: MOSSE.map(m => m.usi ?? Infinity), sel: 0, chars: 0,
              queue: [{ t: s.nome + ' ti sfida!' }], end: null,
-             fade: 30, fadeOut: 0, shake: null, strum: 0, brillo: null };
+             fade: 30, fadeOut: 0, shake: null, strum: 0, effetto: null };
 }
 function showNext() {
   battle.chars = 0;
@@ -223,17 +223,17 @@ function choose(i) {
   else {
     b.usi[i]--;
     let foe = b.foe, me = b.me;
-    const brillo = b.brillo;                           // effetto di prima (es. spritz)
+    const effetto = b.effetto;                           // effetto di prima (es. spritz)
     if (m.cura) {
       me = Math.min(GRINTA, me + rnd(m.cura));
       const v = me; q.push({ t: m.testo, fx: () => b.me = v });
-    } else if (Math.random() < (m.mira ?? 1) * (brillo ? brillo.mira : 1)) {
+    } else if (Math.random() < (m.mira ?? 1) * (effetto ? effetto.mira : 1)) {
       foe = Math.max(0, foe - rnd(m.danno));
       const v = foe; q.push({ t: m.testo, fx: () => { b.foe = v; b.shake = { who: 'foe', t: 18 }; } });
-    } else q.push({ t: m.testo }, { t: brillo ? brillo.sbaglia : m.stecca });
-    // brillo: dura un tot di turni in cui attacchi, poi passa
-    if (m.brillo) { const e = { ...m.brillo }; b.brillo = e; q.push({ t: e.testo }); }
-    else if (brillo && m.danno && --brillo.turni <= 0) { b.brillo = null; q.push({ t: brillo.passa }); }
+    } else q.push({ t: m.testo }, { t: effetto ? effetto.sbaglia : m.stecca });
+    // effetto (es. confuso dopo lo spritz): dura un tot di turni in cui attacchi, poi passa
+    if (m.effetto) { const e = { ...m.effetto }; b.effetto = e; q.push({ t: e.testo }); }
+    else if (effetto && m.danno && --effetto.turni <= 0) { b.effetto = null; q.push({ t: effetto.passa }); }
     if (foe <= 0) {
       q.push({ t: s.nome + '\nnon ce la fa più!' }, { t: 'Hai vinto la sfida!' }); b.end = 'vinci';
     } else {
@@ -484,9 +484,7 @@ function drawBattle() {
   ctx.font = '7px monospace'; ctx.fillText('GRINTA', 11, 23);
   grintaBar(42, 24, 62, b.foeShow, s.grinta);
   panel(128, 78, 106, 30);                             // la tua grinta
-  ctx.fillStyle = '#000'; ctx.font = 'bold 9px monospace'; ctx.fillText('TU', 133, 81);
-  if (b.brillo) { ctx.fillStyle = '#d06020'; ctx.fillText('BRILLO', 152, 81); ctx.fillStyle = '#000'; }
-  ctx.font = '7px monospace'; ctx.fillText('GRINTA', 133, 93);
+  ctx.fillStyle = '#000'; ctx.font = 'bold 9px monospace'; ctx.fillText('TU', 133, 81);  ctx.font = '7px monospace'; ctx.fillText('GRINTA', 133, 93);
   grintaBar(164, 94, 64, b.meShow, GRINTA);
   ctx.textAlign = 'right'; ctx.fillText(Math.round(b.meShow) + '/' + GRINTA, 228, 82); ctx.textAlign = 'left';
 

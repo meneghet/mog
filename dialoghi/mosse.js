@@ -9,10 +9,10 @@ MOSSE = [
   // cura [min, max]; usi = quante volte si può usare in una battaglia
   { nome: 'Spritz', cura: [8, 12], usi: 2,
     testo: "Bevi uno spritz.\nTi senti meglio!",
-    // brillo: per i prossimi "turni" attacchi, mira x0.5 (anche gli Accordi possono sbagliare)
-    brillo: { turni: 2, mira: 0.5,
-      testo: "...ma ti gira un po'\nla testa. Sei brillo!",
-      sbaglia: "Sei brillo! Sbagli\ntutte le note.",
-      passa: "Ti è passata la sbronza." } },
+    // effetto: per i prossimi "turni" attacchi, mira x0.5 (anche gli Accordi possono sbagliare)
+    effetto: { turni: 2, mira: 0.5,
+      testo: "...ma ti senti un po'\nconfuso.",
+      sbaglia: "Sei confuso,\nsbagli le note.",
+      passa: "Non sei più confuso." } },
   { nome: 'Scappa', scappa: true },
 ];
