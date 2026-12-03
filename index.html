@@ -192,7 +192,8 @@ function press(k) {
     }
     return;
   }
-  if (k === 'c') { edit = !edit; return; }
+  if (k.startsWith('Arrow')) player.path = player.target = null;   // le frecce annullano il percorso
+  if (k === 'c') { edit = !edit; player.path = player.target = null; return; }
   if (k === 'e' && edit) { exportMap(); return; }
   if (ok && !player.moving && !edit) {
     const n = npcInFront();
@@ -290,10 +291,11 @@ function updateBattle() {
 // Telefono: toccando lo schermo durante un dialogo si va avanti come con A;
 // se ci sono scelte, toccandone una la si sceglie.
 cv.addEventListener('pointerdown', e => {
-  if (edit || (!dlg && !battle)) return;
+  if (edit) return;
   e.preventDefault();
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width * SW, y = (e.clientY - r.top) / r.height * SH;
+  if (!dlg && !battle) { tapMove(x, y); return; }
   if (battle) {                                        // nel menu conta solo il tocco su una mossa
     if (!battle.queue.length && !battle.end) {
       const i = (battle.cells || []).findIndex(c => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
@@ -310,6 +312,62 @@ cv.addEventListener('pointerdown', e => {
   }
   press('z'); held.delete('z');
 });
+
+// ---- Tocca (o clicca) dove andare ----
+// Su una casella libera ci si cammina da soli, girando attorno agli ostacoli.
+// Su un NPC, un cartello o una porta si va alla casella accanto e ci si parla.
+// Gli NPC sono alti due caselle: vale anche il tocco sulla testa.
+// Le frecce (tastiera o croce) annullano il percorso.
+let mark = null;                                       // segno dove hai toccato
+function tapMove(sx, sy) {
+  const tx = Math.floor((sx + camX) / T), ty = Math.floor((sy + camY) / T);
+  if (tx < 0 || ty < 0 || tx >= W || ty >= H) return;
+  const target = thingAt(tx, ty) || npcAt(tx, ty + 1);
+  mark = { x: tx, y: ty, t: 24 };
+  let goals;
+  if (target) {                                        // le caselle accanto a lui
+    goals = D.map(([dx, dy]) => [target.x - dx, target.y - dy]);
+    mark = { x: target.x, y: target.y, t: 24 };
+  } else goals = [[tx, ty]];
+  const path = findPath(goals, !target);
+  if (!path) return;
+  player.path = path; player.target = target;
+}
+// Percorso più breve (in caselle) dal giocatore a una delle caselle goals.
+// Restituisce la lista delle direzioni; se nessuna è raggiungibile e nearest è vero,
+// porta alla casella raggiungibile più vicina al punto toccato.
+function findPath(goals, nearest) {
+  const key = (x, y) => y * W + x, sx = player.x, sy = player.y;
+  const prev = new Map([[key(sx, sy), null]]), queue = [[sx, sy]];
+  const isGoal = (x, y) => goals.some(([gx, gy]) => gx === x && gy === y);
+  let end = null, best = null, bestD = Infinity;
+  while (queue.length) {
+    const [x, y] = queue.shift();
+    if (isGoal(x, y)) { end = [x, y]; break; }
+    const d = Math.hypot(x - goals[0][0], y - goals[0][1]);
+    if (d < bestD) { bestD = d; best = [x, y]; }
+    D.forEach(([dx, dy], dir) => {
+      const nx = x + dx, ny = y + dy;
+      if (prev.has(key(nx, ny)) || !walkable(nx, ny)) return;
+      prev.set(key(nx, ny), [x, y, dir]);
+      queue.push([nx, ny]);
+    });
+  }
+  if (!end) { if (!nearest) return null; end = best; }
+  const dirs = [];
+  for (let p = prev.get(key(...end)); p; p = prev.get(key(p[0], p[1]))) dirs.unshift(p[2]);
+  return dirs;
+}
+function drawMark() {
+  if (!mark || mark.t <= 0) return;
+  mark.t--;
+  const x = mark.x*T - camX, y = mark.y*T - camY, k = mark.t > 12 ? 0 : 2;   // si stringe e sparisce
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  [[0, 0], [T - 3, 0], [0, T - 3], [T - 3, T - 3]].forEach(([ax, ay]) => {
+    const px = x + ax + (ax ? -k : k), py = y + ay + (ay ? -k : k);
+    ctx.fillRect(px, py + (ay ? 2 : 0), 3, 1); ctx.fillRect(px + (ax ? 2 : 0), py, 1, 3);
+  });
+}
 
 // Pulsanti sullo schermo: tenere premuto = tasto tenuto, come sulla tastiera
 document.querySelectorAll('#pad button, #ab button').forEach(b => {
@@ -361,6 +419,7 @@ function update() {
     return;
   }
   if (player.turn > 0) { player.turn--; return; }      // breve pausa dopo essersi girato
+  if (player.path) { followPath(); return; }
   const k = held.has('ArrowDown') ? 0 : held.has('ArrowUp') ? 1 :
             held.has('ArrowLeft') ? 2 : held.has('ArrowRight') ? 3 : -1;
   if (k < 0) { player.walking = false; return; }
@@ -374,6 +433,23 @@ function update() {
   player.walking = edit ? nx >= 0 && ny >= 0 && nx < W && ny < H : walkable(nx, ny);
   if (player.walking) { player.x = nx; player.y = ny; player.moving = true; }
   else if (!edit && thingAt(nx, ny)) talkTo(thingAt(nx, ny));   // camminandoci contro ci parli
+}
+
+// Un passo del percorso toccato; alla fine, se c'era qualcuno, ci si gira e ci si parla
+function followPath() {
+  if (!player.path.length) {
+    const t = player.target;
+    player.path = player.target = null; player.walking = false;
+    if (t) {
+      const d = D.findIndex(([dx, dy]) => player.x + dx === t.x && player.y + dy === t.y);
+      if (d >= 0) { player.dir = d; talkTo(t); }
+    }
+    return;
+  }
+  const d = player.path.shift(), [dx, dy] = D[d];
+  player.dir = d;
+  if (!walkable(player.x + dx, player.y + dy)) { player.path = player.target = null; return; }
+  player.x += dx; player.y += dy; player.moving = true; player.walking = true;
 }
 
 function camera(pos, view, size) {
@@ -639,6 +715,7 @@ function draw() {
   [...npcs.filter(n => n.on).map(n => [n, n.image, 0, n.color]), [player, playerImg, pf, '#3050c0']]
     .sort((a, b) => a[0].py - b[0].py)               // chi è più in basso va disegnato sopra
     .forEach(([c, i, f, col]) => drawChar(c, i, f, col));
+  drawMark();
   drawTalkHint();
   if (edit) drawEditOverlay();
   if (dlg) drawDialog();
