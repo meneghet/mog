@@ -5,7 +5,7 @@
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
   body{display:grid;place-content:center;gap:12px;grid-template-areas:"screen"}
   /* lo schermo si adatta alla finestra, al massimo 720x480 */
-  canvas{grid-area:screen;width:min(720px,100vw,150vh);aspect-ratio:3/2;image-rendering:pixelated}
+  canvas{grid-area:screen;width:min(720px,100vw,150vh);aspect-ratio:3/2;image-rendering:pixelated;touch-action:none}
 
   /* Comandi touch: si vedono solo sui dispositivi senza mouse */
   #pad,#ab{display:none;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -16,7 +16,10 @@
   button{border:0;background:#333;color:#ccc;font:bold 20px sans-serif;border-radius:10px;
          -webkit-tap-highlight-color:transparent}
   button:active{background:#555}
-  #ab button{width:72px;height:72px;border-radius:50%;background:#a03040;color:#fff}
+  #ab button{width:76px;height:76px;border-radius:50%;background:#a03040;color:#fff;font-size:15px}
+  /* pulsa quando sei davanti a qualcuno con cui parlare */
+  #ab button.pronto{animation:pronto .5s infinite alternate}
+  @keyframes pronto{to{transform:scale(1.12);background:#e04050}}
   @media (pointer:coarse){
     #pad,#ab{display:grid}
     /* telefono in verticale: schermo sopra, comandi sotto */
@@ -34,7 +37,7 @@
   <button data-k="ArrowUp">▲</button><button data-k="ArrowLeft">◀</button>
   <button data-k="ArrowRight">▶</button><button data-k="ArrowDown">▼</button>
 </div>
-<div id="ab"><button data-k="z">A</button></div>
+<div id="ab"><button data-k="z">PARLA</button></div>
 <script>
 const T = 16, SW = 240, SH = 160;  // tile 16px, schermo 240x160
 // Spritesheet del personaggio: colonne = fotogrammi (fermo, passo 1, passo 2),
@@ -144,8 +147,21 @@ const keyOf = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
 addEventListener('keydown', e => {
   const k = keyOf(e);
   if (k.startsWith('Arrow')) e.preventDefault();
+  if (e.repeat) return;              // la ripetizione automatica del tasto tenuto non conta
   press(k);
 });
+
+// Avvia il dialogo con un NPC (premendo A/Z davanti a lui o camminandoci contro)
+function talkTo(n) {
+  n.dir = [1,0,3,2][player.dir];                      // l'NPC si gira verso il giocatore
+  dlg = { queue: n.dialog.slice(), chars: 0, sel: 0, npc: n };
+}
+// NPC davanti al giocatore, se c'è (serve anche per il suggerimento "Parla")
+function npcInFront() {
+  const [dx, dy] = D[player.dir];
+  return npcAt(player.x + dx, player.y + dy);
+}
+const touch = matchMedia('(pointer: coarse)').matches;
 addEventListener('keyup', e => held.delete(keyOf(e)));
 
 // Pressione di un tasto: arriva dalla tastiera o dai pulsanti sullo schermo (telefono)
@@ -163,21 +179,37 @@ function press(k) {
       dlg.queue.shift();
       if (cur.choices) dlg.queue.unshift(...cur.choices[dlg.sel].reply);
       dlg.chars = 0; dlg.sel = 0;
-      if (!dlg.queue.length) { dlg.npc.dir = dlg.npc.verso; dlg = null; }  // torna dritto
+      if (!dlg.queue.length) {
+        dlg.npc.dir = dlg.npc.verso; dlg = null;       // l'NPC torna dritto
+        // dimentica le frecce tenute: altrimenti camminando contro l'NPC
+        // il dialogo ripartirebbe subito. Per muoversi si ripreme la freccia.
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].forEach(a => held.delete(a));
+      }
     }
     return;
   }
   if (k === 'c') { edit = !edit; return; }
   if (k === 'e' && edit) { exportMap(); return; }
   if (ok && !player.moving && !edit) {
-    const [dx, dy] = D[player.dir];
-    const n = npcAt(player.x + dx, player.y + dy);
-    if (n) {
-      n.dir = [1,0,3,2][player.dir];                    // l'NPC si gira verso il giocatore
-      dlg = { queue: n.dialog.slice(), chars: 0, sel: 0, npc: n };
-    }
+    const n = npcInFront();
+    if (n) talkTo(n);
   }
 }
+
+// Telefono: toccando lo schermo durante un dialogo si va avanti come con A;
+// se ci sono scelte, toccandone una la si sceglie.
+cv.addEventListener('pointerdown', e => {
+  if (edit || !dlg) return;
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width * SW, y = (e.clientY - r.top) / r.height * SH;
+  const b = dlg.choiceBox;
+  if (b) {                                             // scelte visibili: conta solo il tocco su una scelta
+    if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) return;
+    dlg.sel = Math.max(0, Math.min(b.n - 1, Math.floor((y - b.y - 4) / 14)));
+  }
+  press('z'); held.delete('z');
+});
 
 // Pulsanti sullo schermo: tenere premuto = tasto tenuto, come sulla tastiera
 document.querySelectorAll('#pad button, #ab button').forEach(b => {
@@ -231,6 +263,7 @@ function update() {
   const nx = player.x + dx, ny = player.y + dy;
   player.walking = edit ? nx >= 0 && ny >= 0 && nx < W && ny < H : walkable(nx, ny);
   if (player.walking) { player.x = nx; player.y = ny; player.moving = true; }
+  else if (!edit && npcAt(nx, ny)) talkTo(npcAt(nx, ny));   // camminandoci contro ci parli
 }
 
 function camera(pos, view, size) {
@@ -262,17 +295,42 @@ function drawDialog() {
   ctx.fillStyle = '#000'; ctx.font = '10px monospace'; ctx.textBaseline = 'top';
   cur.t.slice(0, Math.floor(dlg.chars)).split('\n')
        .forEach((l, i) => ctx.fillText(l, 12, 118 + i*14));
-  if (cur.choices && dlg.chars >= cur.t.length) {
+  const done = dlg.chars >= cur.t.length;
+  dlg.choiceBox = null;
+  if (done && !cur.choices && Math.floor(Date.now() / 400) % 2) {   // ▼ lampeggiante: "vai avanti"
+    ctx.beginPath(); ctx.moveTo(222, 146); ctx.lineTo(230, 146); ctx.lineTo(226, 151); ctx.fill();
+  }
+  if (cur.choices && done) {
     // il riquadro delle scelte si allarga in base alla scelta più lunga
     const h = cur.choices.length*14 + 8;
     const w = Math.ceil(Math.max(...cur.choices.map(c => ctx.measureText('▶ ' + c.label).width))) + 14;
     const bx = 236 - w;
+    dlg.choiceBox = { x: bx, y: 108 - h, w, h, n: cur.choices.length };   // per il tocco
     ctx.fillStyle = '#fff'; ctx.fillRect(bx, 108-h, w, h);
     ctx.strokeRect(bx + 0.5, 108.5-h, w - 1, h-1);
     ctx.fillStyle = '#000';
     cur.choices.forEach((c, i) =>
       ctx.fillText((i === dlg.sel ? '▶ ' : '  ') + c.label, bx + 6, 108 - h + 5 + i*14));
   }
+}
+
+// Suggerimento quando sei davanti a un NPC: fumetto "!" sulla sua testa,
+// scritta in basso e pulsante PARLA che pulsa (telefono)
+const talkBtn = document.querySelector('#ab button');
+function drawTalkHint() {
+  const n = !dlg && !edit && !player.moving ? npcInFront() : null;
+  talkBtn.classList.toggle('pronto', !!n);
+  if (!n) return;
+  const bob = Math.floor(Date.now() / 300) % 2;          // il fumetto saltella
+  const sx = n.px - camX + 3, sy = n.py - camY - 22 - bob;
+  ctx.fillStyle = '#fff'; ctx.fillRect(sx, sy, 10, 11);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(sx + 0.5, sy + 0.5, 9, 10);
+  ctx.fillStyle = '#d02030'; ctx.fillRect(sx + 4, sy + 2, 2, 5); ctx.fillRect(sx + 4, sy + 8, 2, 1);
+  const t = touch ? 'Tocca PARLA per parlare' : 'Premi Z o Invio per parlare';
+  ctx.font = '8px monospace'; ctx.textBaseline = 'top';
+  const w = ctx.measureText(t).width + 8;
+  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect((SW - w) / 2, SH - 13, w, 11);
+  ctx.fillStyle = '#fff'; ctx.fillText(t, (SW - w) / 2 + 4, SH - 11);
 }
 
 function drawEditOverlay() {
@@ -305,6 +363,7 @@ function draw() {
   [...npcs.filter(n => n.on).map(n => [n, n.image, 0, n.color]), [player, playerImg, pf, '#3050c0']]
     .sort((a, b) => a[0].py - b[0].py)               // chi è più in basso va disegnato sopra
     .forEach(([c, i, f, col]) => drawChar(c, i, f, col));
+  drawTalkHint();
   if (edit) drawEditOverlay();
   if (dlg) drawDialog();
   if (msgT > 0) {
