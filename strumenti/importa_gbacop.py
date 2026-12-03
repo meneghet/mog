@@ -5,8 +5,9 @@ righe = fotogrammi (fermo, passo 1, passo 2), riquadri 16x32.
 Il gioco vuole il contrario: colonne = fotogrammi, righe = direzioni.
 
 Uso (dalla cartella gioco):
-  python importa_gbacop.py "../GBACOP 0.1.1"
-Crea pg/<nome>.png (48x128) per ogni personaggio e pg/anteprima.png.
+  python strumenti/importa_gbacop.py ["percorso/del/pacchetto"]
+Senza percorso usa ../risorse/GBACOP 0.1.1.
+Crea img/pg/<nome>.png (48x128) per ogni personaggio e sorgenti/anteprima_pg.png.
 Non tocca player.png né gli npc: per usarne uno, copialo tu al loro posto.
 """
 import glob
@@ -18,8 +19,9 @@ FW, FH = 16, 32
 
 
 def main():
-    pack = sys.argv[1] if len(sys.argv) > 1 else "../GBACOP 0.1.1"
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pg")
+    gioco = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    pack = sys.argv[1] if len(sys.argv) > 1 else os.path.join(gioco, "..", "risorse", "GBACOP 0.1.1")
+    out = os.path.join(gioco, "img", "pg")
     os.makedirs(out, exist_ok=True)
 
     fatti = []
@@ -36,7 +38,7 @@ def main():
                 dst.paste(cella, (fr * FW, d * FH))
         dst.save(os.path.join(out, nome + ".png"))
         fatti.append((nome, dst))
-        print("Creato pg/" + nome + ".png")
+        print("Creato img/pg/" + nome + ".png")
 
     # Anteprima: una riga per personaggio, le 4 direzioni da fermo, ingrandita x4
     if fatti:
@@ -46,7 +48,7 @@ def main():
                 cella = im.crop((0, d * FH, FW, d * FH + FH))
                 prev.paste(cella, (d * FW, i * FH), cella)
         prev = prev.resize((prev.width * 4, prev.height * 4), Image.NEAREST)
-        prev.save(os.path.join(out, "anteprima.png"))
+        prev.save(os.path.join(gioco, "sorgenti", "anteprima_pg.png"))
         print("Nomi, dall'alto in basso:", ", ".join(n for n, _ in fatti))
 
 

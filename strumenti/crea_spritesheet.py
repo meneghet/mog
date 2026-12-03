@@ -3,12 +3,12 @@
 Griglia: 3 colonne (fermo, passo 1, passo 2), una riga per direzione
 (giu, su, sinistra, destra). I file vanno passati in quest'ordine.
 
-Uso:
-  python crea_spritesheet.py player.png f1.png f2.png f3.png
+Uso (dalla cartella gioco; i percorsi sono relativi a dove lo lanci):
+  python strumenti/crea_spritesheet.py player.png f1.png f2.png f3.png
       -> 1 riga, usata per tutte le direzioni
-  python crea_spritesheet.py player.png giu0 giu1 giu2 su0 su1 su2 sx0 sx1 sx2
+  python strumenti/crea_spritesheet.py player.png giu0 giu1 giu2 su0 su1 su2 sx0 sx1 sx2
       -> 3 righe; la riga "destra" viene creata specchiando "sinistra"
-  python crea_spritesheet.py player.png <12 file>
+  python strumenti/crea_spritesheet.py player.png <12 file>
       -> tutte e 4 le direzioni
 
 Richiede Pillow:  pip install pillow

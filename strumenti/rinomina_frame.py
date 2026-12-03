@@ -4,13 +4,13 @@
    attuale che gli corrisponde (guardando le miniature in Esplora file).
    Lascia "" per i fotogrammi che non hai (es. la destra, che lo script dello
    spritesheet può creare specchiando la sinistra).
-2. Lancia:  python rinomina_frame.py
+2. Lancia (dalla cartella gioco):  python strumenti/rinomina_frame.py
    Prima mostra cosa farà e chiede conferma.
 """
 import os
 import sys
 
-CARTELLA = "frame"
+CARTELLA = os.path.join("..", "sorgenti", "frame")  # rispetto a questo script
 
 ORDINE = {
     # direzione + 0 = fermo, 1 = passo 1, 2 = passo 2

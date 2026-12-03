@@ -18,7 +18,7 @@ ctx.imageSmoothingEnabled = false;
 // colonna "fermo"); se il file manca si vede un rettangolo del colore indicato.
 // Le posizioni non stanno qui ma in mappa.json (Maiusc+clic in modalità modifica).
 const NPCS = [
-  { img: 'pg/girl_2.png', color: '#c04040', verso: 3, dialog: [
+  { img: 'img/pg/girl_2.png', color: '#c04040', verso: 3, dialog: [
     { t: "Ciao! Benvenuto in ufficio." },
     { t: "Hai già preso il caffè\nstamattina?",
       choices: [
@@ -26,10 +26,10 @@ const NPCS = [
         { label: "No", reply: [{ t: "Corri alla macchinetta\nprima che sia tardi!" }] },
       ] },
   ] },
-  { img: 'pg/old_man.png', color: '#40a040', dialog: [
+  { img: 'img/pg/old_man.png', color: '#40a040', dialog: [
     { t: "Sono il secondo NPC.\nCambia il mio dialogo!" },
   ] },
-  { img: 'pg/guitar_boy.png', color: '#c0a030', dialog: [   // guarda solo in giù
+  { img: 'img/pg/guitar_boy.png', color: '#c0a030', dialog: [   // guarda solo in giù
     { t: "Sono il terzo NPC.\nCambia il mio dialogo!" },
   ] },
 ];
@@ -265,7 +265,7 @@ function load(src) {
 }
 const fileMap = fetch('mappa.json', { cache: 'no-store' })
   .then(r => r.ok ? r.json() : null).catch(() => null);
-Promise.all([load('citta.png'), load('player.png'), Promise.all(npcs.map(n => load(n.img))), fileMap])
+Promise.all([load('img/citta.png'), load('img/player.png'), Promise.all(npcs.map(n => load(n.img))), fileMap])
 .then(([a, b, imgs, m]) => {
   bg = a; playerImg = b;
   npcs.forEach((n, i) => n.image = imgs[i]);
