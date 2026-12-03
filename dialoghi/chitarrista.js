@@ -28,6 +28,22 @@ SFIDE.chitarra = {
   vinci: [
     { t: "Oh vecio, che mani!\nTi ho sottovalutato.", fatto: 'band' },   // obiettivo (storia.js)
     { t: "Dai, facciamo una band.\nManca solo la sala prove..." },
+    // domanda: la risposta scelta si salva in risposte.spazi (index.html)
+    { t: "Ma secondo te, che posto\nmanca in città?", domanda: 'spazi',
+      choices: [
+        { label: "Sala prove", reply: [
+          { t: "Ecco, bravo! Così non\nsuoniamo più in garage." },
+        ] },
+        { label: "Biblioteca", reply: [
+          { t: "Mmh, un posto tranquillo\nper leggere... e per i testi!" },
+        ] },
+        { label: "Ludoteca", reply: [
+          { t: "Giochi da tavolo? Ci sto,\nma a Monopoli vinco io." },
+        ] },
+        { label: "Skatepark", reply: [
+          { t: "Spacca! Ci suono io\nal giorno dell'apertura." },
+        ] },
+      ] },
   ],
   perdi: [
     { t: "Eh, serve un po' di pratica.\nRiprova quando vuoi!" },

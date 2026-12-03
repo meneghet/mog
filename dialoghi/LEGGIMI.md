@@ -27,6 +27,10 @@ dialog: [
 - Le virgolette dentro il testo: se il testo è tra `"..."` puoi usare l'apostrofo (`all'orto`) ma non `"`.
 - Dopo ogni `}` o `]` serve la virgola se segue altro.
 - `sorte: { p: 0.1, si: [...], no: [...] }` su un riquadro: estrazione a caso (vedi `vecchio.js`).
+- `domanda: 'nome'` su un riquadro con scelte: salva la scelta in `risposte.nome`
+  (si vede in Console con F12). Le usano le domande sulla città di ragazza, vecchio e chitarrista.
+  Il finale le ricorda con i riquadri `ricordo:` in `storia.js`: se cambi il testo di una
+  scelta (`label`), cambia uguale anche il nome corrispondente lì.
 - `sfida: 'nome'` su un riquadro: quando lo chiudi parte la battaglia `SFIDE.nome` (vedi `chitarrista.js`).
 
 ## Attenzione

@@ -138,6 +138,7 @@ function openDialog(lines, npc, poi) {
 // scene: 'titolo' -> 'gioco' -> 'finale' -> 'fine'
 let scene = 'titolo';
 const fatti = new Set();                               // obiettivi completati
+const risposte = {};                                   // risposte alle domande sulla città, es. { spazi: 'Biblioteca' }
 let fade = 0, fadeOut = null;                          // dissolvenze dal nero e verso il nero
 let fineAt = 0;                                        // quando è comparsa la scritta FINE
 function fadeTo(then) { fadeOut = { t: 40, then }; }
@@ -147,13 +148,22 @@ function startGame() {
     openDialog([...STORIA.intro, ...STORIA.istruzioni[touch ? 'tocco' : 'tastiera']], null);
   });
 }
+// Il finale con le risposte alle domande: un riquadro { ricordo: 'spazi', testi: {...} }
+// diventa il testo della risposta data (risposte.spazi); senza risposta si salta
+function finaleTesti() {
+  return STORIA.finale.flatMap(r => {
+    if (!r.ricordo) return [r];
+    const t = r.testi[risposte[r.ricordo]];
+    return t ? [{ t }] : [];
+  });
+}
 // Strada che esce dalla città: se manca qualcosa ti rimanda dagli altri, se no finale
 function tryLeave(n) {
   const manca = STORIA.obiettivi.filter(o => !fatti.has(o));
   if (manca.length) openDialog([...STORIA.uscita.presto, STORIA.uscita.suggerimenti[manca[0]]], n);
   else openDialog(STORIA.uscita.pronto, n, () => fadeTo(() => {
     scene = 'finale';
-    openDialog(STORIA.finale, null, () => fadeTo(() => { scene = 'fine'; fineAt = Date.now(); }));
+    openDialog(finaleTesti(), null, () => fadeTo(() => { scene = 'fine'; fineAt = Date.now(); }));
   }));
 }
 // NPC o cartello davanti al giocatore, se c'è (serve anche per il suggerimento "Parla")
@@ -184,7 +194,11 @@ function press(k) {
       dlg.queue.shift();
       if (cur.fatto) fatti.add(cur.fatto);             // obiettivo per il finale
       if (cur.sfida) { const n = dlg.npc; dlg = null; startBattle(n, cur.sfida); return; }
-      if (cur.choices) dlg.queue.unshift(...cur.choices[dlg.sel].reply);
+      if (cur.choices) {
+        // domanda: 'nome' sul riquadro = salva la risposta scelta (vedi risposte, sotto)
+        if (cur.domanda) { risposte[cur.domanda] = cur.choices[dlg.sel].label; console.log('Risposte:', risposte); }
+        dlg.queue.unshift(...cur.choices[dlg.sel].reply);
+      }
       if (cur.sorte) dlg.queue.unshift(...(Math.random() < cur.sorte.p ? cur.sorte.si : cur.sorte.no));
       dlg.sel = 0;
       if (dlg.queue.length) dlg.box = newBox(dlg.queue[0].t);

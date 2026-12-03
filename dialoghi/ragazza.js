@@ -33,5 +33,25 @@ NPCS.push({
           { t: "Ah, se passi di qui\nsaluta Alberto. Ci tiene." },
         ] },
       ] },
+    // Arriva dopo tutte e due le risposte di sopra.
+    // domanda: la risposta scelta si salva in risposte.attivita (index.html)
+    { t: "Senti, i pomodori chiedono:\nche corso faresti in città?", domanda: 'attivita',
+      choices: [
+        { label: "Ceramica", reply: [
+          { t: "Che bello! Così facciamo\ni vasi per le piantine." },
+        ] },
+        { label: "Uncinetto", reply: [
+          { t: "Un berrettino per Alberto!\nD'inverno ha freddo." },
+        ] },
+        { label: "Scacchi", reply: [
+          { t: "Gianni gioca benissimo.\nNon muove mai, però." },
+        ] },
+        { label: "Fumetti", reply: [
+          { t: "Ne facciamo uno sull'orto!\nAlberto vuole fare l'eroe." },
+        ] },
+        { label: "Bricolage", reply: [
+          { t: "Ci serve proprio una\ncasetta per gli attrezzi!" },
+        ] },
+      ] },
   ],
 });

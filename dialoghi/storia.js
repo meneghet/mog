@@ -43,6 +43,29 @@ STORIA = {
     { t: "Dall'orto arriva musica: il\nchitarrista ha trovato una band." },
     { t: "La ragazza canta ai pomodori.\nAlberto sembra meno timido." },
     { t: "Il vecchio gratta l'ennesimo\ngratta e vinci. Niente, ancora." },
+    { t: "Un anno dopo, torni in città." },
+    // ricordo: un testo diverso per ogni risposta alle domande sulla città.
+    // I nomi tra virgolette a sinistra devono essere uguali alle scelte
+    // (label) in chitarrista.js, ragazza.js e vecchio.js.
+    { ricordo: 'spazi', testi: {                 // domanda del chitarrista
+      "Sala prove": "La sala prove ha riaperto.\nLa band suona ogni venerdì.",
+      "Biblioteca": "C'è una biblioteca nuova.\nIl chitarrista ci scrive i testi.",
+      "Ludoteca": "In ludoteca il chitarrista\nperde a Monopoli. Ogni sera.",
+      "Skatepark": "C'è uno skatepark. Il giorno\ndell'apertura ha suonato lui.",
+    } },
+    { ricordo: 'attivita', testi: {              // domanda della ragazza
+      "Ceramica": "Al corso di ceramica fanno\ni vasi per le piantine.",
+      "Uncinetto": "Alberto ha un berrettino\na uncinetto. Gli sta benissimo.",
+      "Scacchi": "Al circolo di scacchi Gianni\nnon ha ancora mosso.",
+      "Fumetti": "È uscito il fumetto dell'orto.\nL'eroe è Alberto.",
+      "Bricolage": "Nell'orto c'è una casetta\nper gli attrezzi, fatta a mano.",
+    } },
+    { ricordo: 'eventi', testi: {                // domanda del vecchio
+      "Sagra": "Alla sagra il vecchio fa il\nbis di polenta e baccalà.",
+      "Cinema all'aperto": "Al cinema all'aperto il vecchio\ndorme in sdraio sotto le stelle.",
+      "Mercatino": "Al mercatino il vecchio vende\ngratta e vinci. Già grattati.",
+      "Torneo di briscola": "Il vecchio ha vinto il torneo\ndi briscola. Lo dice a tutti.",
+    } },
     { t: "Non sarà una piscina...\nma la città è un po' più viva." },
   ],
 

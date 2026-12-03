@@ -21,5 +21,22 @@ NPCS.push({
           { t: "Ti ga ragion, xe\nschei butài via." },
         ] },
       ] },
+    // Arriva dopo tutte e due le risposte di sopra.
+    // domanda: la risposta scelta si salva in risposte.eventi (index.html)
+    { t: "Ma dime ti: che festa ghe\nvoria in sto paese morto?", domanda: 'eventi',
+      choices: [
+        { label: "Sagra", reply: [
+          { t: "Polenta e baccalà!\nAltro che piscine." },
+        ] },
+        { label: "Cinema all'aperto", reply: [
+          { t: "Co la sdraio soto le stele...\nme ricordo da zovane, sì." },
+        ] },
+        { label: "Mercatino", reply: [
+          { t: "Bon, cussì vendo tuti i\ngratta e vinci che go!" },
+        ] },
+        { label: "Torneo di briscola", reply: [
+          { t: "Ah, qua te sbaraco tuti!\nPorta i schei, eh." },
+        ] },
+      ] },
   ],
 });
