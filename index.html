@@ -45,6 +45,7 @@ let dlg = null, battle = null, edit = false, camX = 0, camY = 0;
 const held = new Set();
 
 const D = [[0,1],[0,-1],[-1,0],[1,0]];  // giù, su, sinistra, destra
+const SPEED = 2;                   // pixel per fotogramma camminando: 1 lento, 2 normale, 4 veloce (deve dividere 16)
 const player = { dir: 0, moving: false, step: 0 };
 // verso = direzione in cui guarda quando nessuno gli parla (0 giù, 1 su, 2 sinistra, 3 destra);
 // si può mettere in una voce di NPCS, es. { verso: 2, ... }
@@ -418,7 +419,7 @@ function update() {
   if (dlg) { boxUpdate(dlg.box, 0.6); return; }        // velocità del testo
   if (player.moving) {
     const [dx, dy] = D[player.dir];
-    player.px += dx; player.py += dy; player.step++;
+    player.px += dx*SPEED; player.py += dy*SPEED; player.step++;
     if (player.px === player.x*T && player.py === player.y*T) player.moving = false;
     return;
   }
@@ -714,7 +715,7 @@ function drawWorld(fx, fy) {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, SW, SH);
   if (bg) ctx.drawImage(bg, -camX, -camY);
   else { ctx.fillStyle = '#70c060'; ctx.fillRect(-camX, -camY, W*T, H*T); }
-  const pf = player.moving ? 1 + Math.floor(player.step / 8) % 2 : 0;
+  const pf = player.moving ? 1 + Math.floor(player.step * SPEED / 8) % 2 : 0;   // un passo ogni mezza casella
   [...npcs.filter(n => n.on).map(n => [n, n.image, 0, n.color]), [player, playerImg, pf, '#3050c0']]
     .sort((a, b) => a[0].py - b[0].py)               // chi è più in basso va disegnato sopra
     .forEach(([c, i, f, col]) => drawChar(c, i, f, col));
