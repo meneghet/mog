@@ -1,7 +1,11 @@
 # Dialoghi
 
 Un file per personaggio, più `mosse.js` per le tue mosse in battaglia e
-`cartelli.js` per i cartelli da leggere (si piazzano con Ctrl+clic in modalità modifica).
+`cartelli.js` per i cartelli da leggere (si piazzano con Ctrl+clic in modalità modifica)
+e `storia.js` per titolo, intro, finale e crediti.
+
+Il finale parte dalla strada in alto solo dopo aver fatto gli obiettivi (`obiettivi` in
+`storia.js`). Un riquadro con `fatto: 'nome'` segna l'obiettivo quando lo chiudi.
 Dopo una modifica salva e ricarica la pagina (Ctrl+F5 se non cambia niente).
 
 ## Come si scrive un dialogo

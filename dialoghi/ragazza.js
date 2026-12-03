@@ -26,7 +26,7 @@ NPCS.push({
                 { t: "...Sai che non è sbagliato?\nAlberto apprezza molto." },
               ] },
             ] },
-          { t: "Sei dei nostri! La paga\nè in zucchine, eh." },
+          { t: "Sei dei nostri! La paga\nè in zucchine, eh.", fatto: 'orto' },   // obiettivo (storia.js)
         ] },
         { label: "Ora non posso", reply: [
           { t: "Nessun problema!\nPassa quando vuoi." },

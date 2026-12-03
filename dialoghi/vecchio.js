@@ -6,8 +6,9 @@ NPCS.push({
     { t: "Tò, ti vol un gratta e vinci?\nGhe ne go massa.",
       choices: [
         { label: "Certo!", reply: [
-          // sorte: vinci con probabilità p (0.1 = 10%), poi continua con "si" o con "no"
-          { t: "*gratta gratta gratta*", sorte: { p: 0.1,
+          // sorte: vinci con probabilità p (0.25 = 25%), poi continua con "si" o con "no"
+          // fatto: obiettivo per il finale (storia.js), conta qualunque sia il risultato
+          { t: "*gratta gratta gratta*", fatto: 'gratta', sorte: { p: 0.25,
             si: [
               { t: "Casso! Ti ga vinto\nsinquanta euro!" },
               { t: "Varda ti che cueo...\nmi no vinso mai gnente!" },

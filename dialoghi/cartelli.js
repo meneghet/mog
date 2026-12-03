@@ -43,9 +43,7 @@ CARTELLI.push({
 
 // C6 e C7: uscita dal sentiero in alto (12,0) e (13,0), stesso messaggio.
 // Non c'è nessun cartello disegnato: scatta quando provi a uscire.
-const USCITA = {
-  dialog: [
-    { t: "Meglio non allontanarsi\ndalla città, per ora." },
-  ],
-};
+// I testi stanno in storia.js (uscita): prima di aver fatto tutto ti dice di
+// parlare con gli altri, dopo parte il finale.
+const USCITA = { uscita: true, dialog: [] };
 CARTELLI.push(USCITA, USCITA);

@@ -26,7 +26,7 @@ SFIDE.chitarra = {
   ],
   // cosa dice dopo, tornati sulla mappa
   vinci: [
-    { t: "Oh vecio, che mani!\nTi ho sottovalutato." },
+    { t: "Oh vecio, che mani!\nTi ho sottovalutato.", fatto: 'band' },   // obiettivo (storia.js)
     { t: "Dai, facciamo una band.\nManca solo la sala prove..." },
   ],
   perdi: [

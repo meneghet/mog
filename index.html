@@ -11,7 +11,7 @@
          touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
 </style></head><body>
 <canvas id="c" width="240" height="160"></canvas>
-<script>const NPCS = [], CARTELLI = [], SFIDE = {}; let GRINTA = 30, MOSSE = [];</script>
+<script>const NPCS = [], CARTELLI = [], SFIDE = {}; let GRINTA = 30, MOSSE = [], STORIA = {};</script>
 <!-- Un file per personaggio. L'ordine conta: le posizioni in mappa.json lo seguono,
      quindi i personaggi nuovi vanno aggiunti in fondo -->
 <script src="dialoghi/ragazza.js"></script>
@@ -19,6 +19,7 @@
 <script src="dialoghi/chitarrista.js"></script>
 <script src="dialoghi/mosse.js"></script>
 <script src="dialoghi/cartelli.js"></script>
+<script src="dialoghi/storia.js"></script>
 <script>
 const T = 16, SW = 240, SH = 160;  // tile 16px, schermo 240x160
 // Spritesheet del personaggio: colonne = fotogrammi (fermo, passo 1, passo 2),
@@ -123,11 +124,36 @@ addEventListener('keydown', e => {
 
 // Avvia il dialogo con un NPC o un cartello (premendo A/Z davanti o camminandoci contro)
 function talkTo(n) {
+  if (n.uscita) { tryLeave(n); return; }
   if (!n.cartello) n.dir = [1,0,3,2][player.dir];     // l'NPC si gira verso il giocatore
   openDialog(n.dialog, n);
 }
-function openDialog(lines, npc) {
-  dlg = { queue: lines.slice(), box: newBox(lines[0].t), sel: 0, npc };
+// poi = cosa fare quando il dialogo finisce (es. far partire il finale)
+function openDialog(lines, npc, poi) {
+  dlg = { queue: lines.slice(), box: newBox(lines[0].t), sel: 0, npc, poi };
+}
+
+// ---- Storia: titolo, intro, obiettivi, finale (testi in dialoghi/storia.js) ----
+// scene: 'titolo' -> 'gioco' -> 'finale' -> 'fine'
+let scene = 'titolo';
+const fatti = new Set();                               // obiettivi completati
+let fade = 0, fadeOut = null;                          // dissolvenze dal nero e verso il nero
+let fineAt = 0;                                        // quando è comparsa la scritta FINE
+function fadeTo(then) { fadeOut = { t: 40, then }; }
+function startGame() {
+  fadeTo(() => {
+    scene = 'gioco';
+    openDialog([...STORIA.intro, ...STORIA.istruzioni[touch ? 'tocco' : 'tastiera']], null);
+  });
+}
+// Strada che esce dalla città: se manca qualcosa ti rimanda dagli altri, se no finale
+function tryLeave(n) {
+  const manca = STORIA.obiettivi.filter(o => !fatti.has(o));
+  if (manca.length) openDialog([...STORIA.uscita.presto, STORIA.uscita.suggerimenti[manca[0]]], n);
+  else openDialog(STORIA.uscita.pronto, n, () => fadeTo(() => {
+    scene = 'finale';
+    openDialog(STORIA.finale, null, () => fadeTo(() => { scene = 'fine'; fineAt = Date.now(); }));
+  }));
 }
 // NPC o cartello davanti al giocatore, se c'è (serve anche per il suggerimento "Parla")
 function npcInFront() {
@@ -141,6 +167,10 @@ addEventListener('keyup', e => held.delete(keyOf(e)));
 function press(k) {
   held.add(k);
   const ok = k === 'z' || k === 'Enter';
+  if (fadeOut) return;
+  if (scene === 'titolo') { startGame(); return; }     // qualsiasi tasto
+  // sulla FINE si aspetta un attimo, così chi tocca di fila per scorrere il finale non la salta
+  if (scene === 'fine') { if (ok && fade === 0 && Date.now() - fineAt > 1500) location.reload(); return; }
   if (battle) { pressBattle(k, ok); return; }
   if (dlg) {
     const cur = dlg.queue[0], done = boxDone(dlg.box);
@@ -151,16 +181,20 @@ function press(k) {
     if (ok) {
       if (!boxPress(dlg.box)) return;                  // finisce di scrivere o fa scorrere
       dlg.queue.shift();
+      if (cur.fatto) fatti.add(cur.fatto);             // obiettivo per il finale
       if (cur.sfida) { const n = dlg.npc; dlg = null; startBattle(n, cur.sfida); return; }
       if (cur.choices) dlg.queue.unshift(...cur.choices[dlg.sel].reply);
       if (cur.sorte) dlg.queue.unshift(...(Math.random() < cur.sorte.p ? cur.sorte.si : cur.sorte.no));
       dlg.sel = 0;
       if (dlg.queue.length) dlg.box = newBox(dlg.queue[0].t);
       else {
-        dlg.npc.dir = dlg.npc.verso; dlg = null;       // l'NPC torna dritto (i cartelli non hanno verso: niente)
+        const { npc, poi } = dlg;
+        if (npc && !npc.cartello) npc.dir = npc.verso;  // l'NPC torna dritto
+        dlg = null;
         // dimentica le frecce tenute: altrimenti camminando contro l'NPC
         // il dialogo ripartirebbe subito. Per muoversi si ripreme la freccia.
         forgetArrows();
+        if (poi) poi();
       }
     }
     return;
@@ -264,8 +298,9 @@ function updateBattle() {
 // Telefono: toccando lo schermo durante un dialogo si va avanti come con A;
 // se ci sono scelte, toccandone una la si sceglie.
 cv.addEventListener('pointerdown', e => {
-  if (edit) return;
+  if (edit || fadeOut) return;
   e.preventDefault();
+  if (scene === 'titolo' || scene === 'fine') { press('z'); held.delete('z'); return; }
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width * SW, y = (e.clientY - r.top) / r.height * SH;
   if (!dlg && !battle) { tapMove(x, y); return; }
@@ -373,6 +408,12 @@ cv.addEventListener('mousedown', e => {
 });
 
 function update() {
+  if (fadeOut) {                                       // verso il nero, poi cambia scena
+    if (--fadeOut.t <= 0) { const then = fadeOut.then; fadeOut = null; fade = 40; then(); }
+    return;
+  }
+  if (fade > 0) fade--;
+  if (scene === 'titolo' || scene === 'fine') return;
   if (battle) { updateBattle(); return; }
   if (dlg) { boxUpdate(dlg.box, 0.6); return; }        // velocità del testo
   if (player.moving) {
@@ -454,26 +495,35 @@ function glyph(ch, color) {
   if (!g) {
     g = document.createElement('canvas'); g.width = CW + 2; g.height = 16;
     const c = g.getContext('2d');
-    c.font = '16px ' + FONT + ', monospace'; c.textBaseline = 'top'; c.fillStyle = color;
+    // sempre in nero e poi colorata: il browser disegna più "grasse" le lettere chiare,
+    // e la m bianca diventava un blocco
+    c.font = '16px ' + FONT + ', monospace'; c.textBaseline = 'top'; c.fillStyle = '#000';
     c.fillText(ch, 0, 0);
     const d = c.getImageData(0, 0, g.width, g.height);
     for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 100 ? 255 : 0;
     c.putImageData(d, 0, 0);
+    c.globalCompositeOperation = 'source-in'; c.fillStyle = color; c.fillRect(0, 0, g.width, g.height);
     glyphs.set(color + ch, g);
   }
   return g;
 }
-// Scrive s con l'angolo in alto a sinistra in (x, y); l'ombra va a destra, sotto e in diagonale
-function text(s, x, y, color = INK, shadow = SHADOW) {
+// Scrive s con l'angolo in alto a sinistra in (x, y); l'ombra va a destra, sotto e in diagonale.
+// scale = ingrandimento (2 o 3 per i titoli)
+function text(s, x, y, color = INK, shadow = SHADOW, scale = 1) {
+  const draw = (g, gx, gy) => ctx.drawImage(g, gx, gy, g.width*scale, g.height*scale);
   for (let i = 0; i < s.length; i++) {
     if (s[i] === ' ') continue;
-    const gx = x + i*CW;
+    const gx = x + i*CW*scale;
     if (shadow) {
       const sg = glyph(s[i], shadow);
-      ctx.drawImage(sg, gx + 1, y); ctx.drawImage(sg, gx, y + 1); ctx.drawImage(sg, gx + 1, y + 1);
+      draw(sg, gx + scale, y); draw(sg, gx, y + scale); draw(sg, gx + scale, y + scale);
     }
-    ctx.drawImage(glyph(s[i], color), gx, y);
+    draw(glyph(s[i], color), gx, y);
   }
+}
+// Come text, ma centrato in orizzontale sullo schermo
+function textCenter(s, y, color, shadow, scale = 1) {
+  text(s, Math.floor((SW - s.length*CW*scale) / 2), y, color, shadow, scale);
 }
 // Rettangolo con gli angoli smussati di un pixel
 function roundRect(x, y, w, h, color) {
@@ -657,10 +707,10 @@ function drawEditOverlay() {
   ctx.fillText('E salva file, C esci', 2, 20);
 }
 
-function draw() {
-  if (battle) { drawBattle(); return; }
-  camX = Math.round(camera(player.px, SW, W*T));
-  camY = Math.round(camera(player.py, SH, H*T));
+// Mappa e personaggi, con la telecamera centrata sul punto (fx, fy) in pixel
+function drawWorld(fx, fy) {
+  camX = Math.round(camera(fx, SW, W*T));
+  camY = Math.round(camera(fy, SH, H*T));
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, SW, SH);
   if (bg) ctx.drawImage(bg, -camX, -camY);
   else { ctx.fillStyle = '#70c060'; ctx.fillRect(-camX, -camY, W*T, H*T); }
@@ -668,20 +718,58 @@ function draw() {
   [...npcs.filter(n => n.on).map(n => [n, n.image, 0, n.color]), [player, playerImg, pf, '#3050c0']]
     .sort((a, b) => a[0].py - b[0].py)               // chi è più in basso va disegnato sopra
     .forEach(([c, i, f, col]) => drawChar(c, i, f, col));
-  drawMark();
-  drawTalkHint();
-  if (edit) drawEditOverlay();
-  if (dlg) drawDialog();
-  if (msgT > 0) {
-    msgT--;
-    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, SH - 15, SW, 15);
-    text(msg, 4, SH - 17, '#f8f040', '#505050');
+}
+
+const blink = () => Math.floor(Date.now() / 500) % 2;   // per le scritte "tocca per..."
+
+// Titolo: la città dietro, scurita, col nome del gioco in grande
+function drawTitle() {
+  drawWorld(player.px, player.py);
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, SW, SH);
+  frame(8, 34, 224, 42);
+  textCenter(STORIA.titolo, 38, INK, SHADOW, 2);
+  if (blink()) textCenter(touch ? 'Tocca per iniziare' : 'Premi un tasto o clicca', 112, '#f8f8f8', '#404040');
+}
+
+// Fine: schermo nero, FINE in grande, crediti e ringraziamento
+function drawEnd() {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, SW, SH);
+  textCenter('FINE', 6, '#f8f8f8', '#505050', 3);
+  STORIA.crediti.forEach((c, i) => textCenter(c, 58 + i*13, '#c0c8d0', null));
+  textCenter(STORIA.grazie, 58 + STORIA.crediti.length*13 + 8, '#f8e070', '#504010');
+  if (blink()) textCenter(touch ? 'Tocca per ricominciare' : 'Invio per ricominciare', 138, '#808890', null);
+}
+
+function draw() {
+  if (scene === 'titolo') drawTitle();
+  else if (scene === 'fine') drawEnd();
+  else if (battle) drawBattle();
+  else if (scene === 'finale') {                       // la città scurita, inquadrata sull'orto
+    const [vx, vy] = STORIA.finaleVista;
+    drawWorld(vx*T, vy*T);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(0, 0, SW, SH);
+    if (dlg) drawDialog();
+  } else {
+    drawWorld(player.px, player.py);
+    drawMark();
+    drawTalkHint();
+    if (edit) drawEditOverlay();
+    if (dlg) drawDialog();
+    if (msgT > 0) {
+      msgT--;
+      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, SH - 15, SW, 15);
+      text(msg, 4, SH - 17, '#f8f040', '#505050');
+    }
   }
+  // dissolvenze
+  const a = fadeOut ? 1 - fadeOut.t / 40 : fade / 40;
+  if (a > 0) { ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.fillRect(0, 0, SW, SH); }
 }
 
 function load(src) {
   return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
 }
+if (STORIA.titolo) document.title = STORIA.titolo;    // nome nella scheda del browser
 const fontReady = new FontFace(FONT, 'url(font/monogram-extended.ttf)').load()
   .then(f => document.fonts.add(f)).catch(() => {});   // se manca si usa monospace
 const fileMap = fetch('mappa.json', { cache: 'no-store' })
