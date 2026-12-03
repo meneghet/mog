@@ -1,0 +1,32 @@
+# Dialoghi
+
+Un file per personaggio, più `mosse.js` per le tue mosse in battaglia.
+Dopo una modifica salva e ricarica la pagina (Ctrl+F5 se non cambia niente).
+
+## Come si scrive un dialogo
+
+```js
+dialog: [
+  { t: "Primo riquadro" },
+  { t: "Secondo riquadro,\nsu due righe" },
+  { t: "Una domanda?",
+    choices: [
+      { label: "Sì", reply: [ { t: "Risposta al sì" } ] },
+      { label: "No", reply: [] },                   // [] = finisce lì
+    ] },
+]
+```
+
+- `\n` va a capo. Stanno al massimo 3 righe per riquadro e circa 30 caratteri per riga.
+- Le virgolette dentro il testo: se il testo è tra `"..."` puoi usare l'apostrofo (`all'orto`) ma non `"`.
+- Dopo ogni `}` o `]` serve la virgola se segue altro.
+- `sorte: { p: 0.1, si: [...], no: [...] }` su un riquadro: estrazione a caso (vedi `vecchio.js`).
+- `sfida: 'nome'` su un riquadro: quando lo chiudi parte la battaglia `SFIDE.nome` (vedi `chitarrista.js`).
+
+## Attenzione
+
+- L'**ordine dei personaggi** è quello dei `<script src="dialoghi/...">` in `index.html`,
+  e le posizioni in `mappa.json` seguono quell'ordine (1° = ragazza, 2° = vecchio, 3° = chitarrista).
+  Per aggiungere un personaggio crea un file nuovo e aggiungi la sua riga **in fondo**.
+- Se dopo una modifica la pagina resta nera, c'è un errore di battitura: premi F12,
+  scheda Console, e guarda il file e la riga indicati in rosso.

@@ -38,6 +38,13 @@
   <button data-k="ArrowRight">▶</button><button data-k="ArrowDown">▼</button>
 </div>
 <div id="ab"><button data-k="z">PARLA</button></div>
+<script>const NPCS = [], SFIDE = {}; let GRINTA = 30, MOSSE = [];</script>
+<!-- Un file per personaggio. L'ordine conta: le posizioni in mappa.json lo seguono,
+     quindi i personaggi nuovi vanno aggiunti in fondo -->
+<script src="dialoghi/ragazza.js"></script>
+<script src="dialoghi/vecchio.js"></script>
+<script src="dialoghi/chitarrista.js"></script>
+<script src="dialoghi/mosse.js"></script>
 <script>
 const T = 16, SW = 240, SH = 160;  // tile 16px, schermo 240x160
 // Spritesheet del personaggio: colonne = fotogrammi (fermo, passo 1, passo 2),
@@ -47,32 +54,8 @@ const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
-// GLI NPC: uno per voce. img = spritesheet (stesso formato del giocatore, basta la
-// colonna "fermo"); se il file manca si vede un rettangolo del colore indicato.
-// Le posizioni non stanno qui ma in mappa.json (Maiusc+clic in modalità modifica).
-const NPCS = [
-// Testi: al massimo 3 righe per riquadro e circa 35 caratteri per riga (\n = a capo).
-  { img: 'img/pg/girl_2.png', color: '#c04040', verso: 3, dialog: [   // guarda i fiori
-    { t: "Sto lavorando all'orto\ncittadino, mi dai una mano?",
-      choices: [
-        { label: "Certo!", reply: [{ t: "Grazie mille! Con due mani\nin più si fa prima." }] },
-        { label: "Ora non posso", reply: [{ t: "Nessun problema!\nPassa quando vuoi." }] },
-      ] },
-  ] },
-  { img: 'img/pg/old_man.png', color: '#40a040', dialog: [            // guarda il mare
-    { t: "Ah qua ghe gera e piscine\nma i ga cavà tutto..." },
-  ] },
-  { img: 'img/pg/guitar_boy.png', color: '#c0a030', dialog: [         // guarda solo in giù
-    { t: "Bro sto suonando la chitarra,\nvuoi unirti?",
-      choices: [
-        { label: "Sì dai", reply: [
-          { t: "Top vecchio!!" },
-          { t: "Oh però sarebbe bello\navere una sala prove..." },
-        ] },
-        { label: "No grazie", reply: [] },
-      ] },
-  ] },
-];
+// I testi (dialoghi, battaglie, mosse) stanno nella cartella dialoghi/, caricati qui sopra.
+// Le posizioni degli NPC stanno in mappa.json (Maiusc+clic in modalità modifica).
 
 // Muri, posizione NPC e partenza (modalità modifica: tasto C).
 // Ogni modifica si salva nel browser; il tasto E la esporta in mappa.json.
@@ -83,7 +66,7 @@ let fileHandle = null, msg = '', msgT = 0;
 
 let W = 15, H = 10;                // aggiornati in base alla grandezza di citta.png
 let bg = null, playerImg = null;
-let dlg = null, edit = false, camX = 0, camY = 0;
+let dlg = null, battle = null, edit = false, camX = 0, camY = 0;
 const held = new Set();
 
 const D = [[0,1],[0,-1],[-1,0],[1,0]];  // giù, su, sinistra, destra
@@ -168,6 +151,7 @@ addEventListener('keyup', e => held.delete(keyOf(e)));
 function press(k) {
   held.add(k);
   const ok = k === 'z' || k === 'Enter';
+  if (battle) { pressBattle(k, ok); return; }
   if (dlg) {
     const cur = dlg.queue[0], done = dlg.chars >= cur.t.length;
     if (cur.choices && done) {
@@ -177,13 +161,15 @@ function press(k) {
     if (ok) {
       if (!done) { dlg.chars = cur.t.length; return; }   // salta l'animazione del testo
       dlg.queue.shift();
+      if (cur.sfida) { const n = dlg.npc; dlg = null; startBattle(n, cur.sfida); return; }
       if (cur.choices) dlg.queue.unshift(...cur.choices[dlg.sel].reply);
+      if (cur.sorte) dlg.queue.unshift(...(Math.random() < cur.sorte.p ? cur.sorte.si : cur.sorte.no));
       dlg.chars = 0; dlg.sel = 0;
       if (!dlg.queue.length) {
         dlg.npc.dir = dlg.npc.verso; dlg = null;       // l'NPC torna dritto
         // dimentica le frecce tenute: altrimenti camminando contro l'NPC
         // il dialogo ripartirebbe subito. Per muoversi si ripreme la freccia.
-        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].forEach(a => held.delete(a));
+        forgetArrows();
       }
     }
     return;
@@ -196,13 +182,109 @@ function press(k) {
   }
 }
 
+const forgetArrows = () => ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].forEach(a => held.delete(a));
+const rnd = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
+
+// ---- Battaglia ----
+// battle.queue = messaggi da mostrare uno dopo l'altro; ognuno può avere fx, che
+// parte quando il messaggio compare (es. cala la grinta). Coda vuota = menu delle mosse.
+function startBattle(n, key) {
+  const s = SFIDE[key];
+  battle = { s, npc: n, foe: s.grinta, foeShow: s.grinta, me: GRINTA, meShow: GRINTA,
+             usi: MOSSE.map(m => m.usi ?? Infinity), sel: 0, chars: 0,
+             queue: [{ t: s.nome + ' ti sfida!' }], end: null,
+             fade: 30, fadeOut: 0, shake: null, strum: 0, brillo: null };
+}
+function showNext() {
+  battle.chars = 0;
+  const m = battle.queue[0];
+  if (m && m.fx) m.fx();
+}
+// Il giocatore sceglie la mossa i: prepara tutti i messaggi del turno,
+// compresa la risposta dell'avversario e l'eventuale fine della sfida
+function choose(i) {
+  const b = battle, m = MOSSE[i], s = b.s, q = [];
+  if (m.scappa) { q.push({ t: 'Te la dai a gambe!' }); b.end = 'scappa'; }
+  else if (b.usi[i] <= 0) q.push({ t: m.nome + ': finiti!' });
+  else {
+    b.usi[i]--;
+    let foe = b.foe, me = b.me;
+    const brillo = b.brillo;                           // effetto di prima (es. spritz)
+    if (m.cura) {
+      me = Math.min(GRINTA, me + rnd(m.cura));
+      const v = me; q.push({ t: m.testo, fx: () => b.me = v });
+    } else if (Math.random() < (m.mira ?? 1) * (brillo ? brillo.mira : 1)) {
+      foe = Math.max(0, foe - rnd(m.danno));
+      const v = foe; q.push({ t: m.testo, fx: () => { b.foe = v; b.shake = { who: 'foe', t: 18 }; } });
+    } else q.push({ t: m.testo }, { t: brillo ? brillo.sbaglia : m.stecca });
+    // brillo: dura un tot di turni in cui attacchi, poi passa
+    if (m.brillo) { const e = { ...m.brillo }; b.brillo = e; q.push({ t: e.testo }); }
+    else if (brillo && m.danno && --brillo.turni <= 0) { b.brillo = null; q.push({ t: brillo.passa }); }
+    if (foe <= 0) {
+      q.push({ t: s.nome + '\nnon ce la fa più!' }, { t: 'Hai vinto la sfida!' }); b.end = 'vinci';
+    } else {
+      const em = s.mosse[Math.floor(Math.random() * s.mosse.length)], d = rnd(em.danno);
+      me = Math.max(0, me - d);
+      const v = me;
+      q.push({ t: em.testo, fx: () => { b.me = v; b.strum = 40; if (d) b.shake = { who: 'me', t: 18 }; } });
+      if (me <= 0) { q.push({ t: 'Non hai più grinta...' }, { t: 'Hai perso la sfida.' }); b.end = 'perdi'; }
+    }
+  }
+  b.queue = q; showNext();
+}
+function pressBattle(k, ok) {
+  const b = battle;
+  if (b.fade > 0 || b.fadeOut > 0) return;
+  if (b.queue.length) {                                // messaggi: A va avanti
+    if (!ok) return;
+    if (b.chars < b.queue[0].t.length) { b.chars = b.queue[0].t.length; return; }
+    b.queue.shift();
+    if (b.queue.length) showNext();
+    else if (b.end) b.fadeOut = 30;
+    return;
+  }
+  // menu 2x2:  0 1
+  //            2 3
+  if (k === 'ArrowLeft' || k === 'ArrowRight') b.sel ^= 1;
+  if (k === 'ArrowUp' || k === 'ArrowDown') b.sel ^= 2;
+  if (ok) choose(b.sel);
+}
+// Fine: si torna sulla mappa e l'NPC dice la sua
+function endBattle() {
+  const b = battle;
+  battle = null;
+  forgetArrows();
+  b.npc.dir = [1,0,3,2][player.dir];
+  dlg = { queue: b.s[b.end].slice(), chars: 0, sel: 0, npc: b.npc };
+}
+function updateBattle() {
+  const b = battle;
+  if (b.fade > 0) b.fade--;
+  if (b.fadeOut > 0 && --b.fadeOut === 0) { endBattle(); return; }
+  if (b.queue.length) b.chars += 0.7;
+  // le barre della grinta scendono piano invece che di colpo
+  b.foeShow += Math.sign(b.foe - b.foeShow) * Math.min(0.3, Math.abs(b.foe - b.foeShow));
+  b.meShow += Math.sign(b.me - b.meShow) * Math.min(0.3, Math.abs(b.me - b.meShow));
+  if (b.shake && --b.shake.t <= 0) b.shake = null;
+  if (b.strum > 0) b.strum--;
+}
+
 // Telefono: toccando lo schermo durante un dialogo si va avanti come con A;
 // se ci sono scelte, toccandone una la si sceglie.
 cv.addEventListener('pointerdown', e => {
-  if (edit || !dlg) return;
+  if (edit || (!dlg && !battle)) return;
   e.preventDefault();
   const r = cv.getBoundingClientRect();
   const x = (e.clientX - r.left) / r.width * SW, y = (e.clientY - r.top) / r.height * SH;
+  if (battle) {                                        // nel menu conta solo il tocco su una mossa
+    if (!battle.queue.length && !battle.end) {
+      const i = (battle.cells || []).findIndex(c => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
+      if (i < 0) return;
+      battle.sel = i;
+    }
+    press('z'); held.delete('z');
+    return;
+  }
   const b = dlg.choiceBox;
   if (b) {                                             // scelte visibili: conta solo il tocco su una scelta
     if (x < b.x || x > b.x + b.w || y < b.y || y > b.y + b.h) return;
@@ -243,6 +325,7 @@ cv.addEventListener('mousedown', e => {
 });
 
 function update() {
+  if (battle) { updateBattle(); return; }
   if (dlg) { dlg.chars += 0.5; return; }               // velocità del testo
   if (player.moving) {
     const [dx, dy] = D[player.dir];
@@ -271,16 +354,20 @@ function camera(pos, view, size) {
   return max < 0 ? max / 2 : Math.max(0, Math.min(max, pos + T/2 - view/2));
 }
 
+// Disegna un fotogramma dello spritesheet con i piedi in (x, bottom), ingrandito scale volte.
+// L'altezza del fotogramma: se il foglio ha 4 righe la ricava dall'immagine
+// (24 px per i nostri sprite, 32 per quelli GBACOP), altrimenti è una riga sola.
+function drawFrame(image, dir, frame, x, bottom, scale = 1) {
+  const fh = image.height >= 4*FH ? image.height / 4 : image.height;
+  const rows = Math.floor(image.height / fh), cols = Math.floor(image.width / FW);
+  const row = dir < rows ? dir : 0, col = frame < cols ? frame : 0;
+  ctx.drawImage(image, col*FW, row*fh, FW, fh, x, bottom - fh*scale, FW*scale, fh*scale);
+}
+
 function drawChar(c, image, frame, color) {
   const x = c.px - camX, y = c.py - camY;
-  if (image) {
-    // altezza del fotogramma: se il foglio ha 4 righe la ricava dall'immagine
-    // (24 px per i nostri sprite, 32 per quelli GBACOP), altrimenti è una riga sola
-    const fh = image.height >= 4*FH ? image.height / 4 : image.height;
-    const rows = Math.floor(image.height / fh), cols = Math.floor(image.width / FW);
-    const row = c.dir < rows ? c.dir : 0, col = frame < cols ? frame : 0;
-    ctx.drawImage(image, col*FW, row*fh, FW, fh, x, y - (fh - T), FW, fh);
-  } else {                                             // segnaposto se manca il PNG
+  if (image) drawFrame(image, c.dir, frame, x, y + T);
+  else {                                             // segnaposto se manca il PNG
     const bob = frame ? 1 : 0;
     ctx.fillStyle = color; ctx.fillRect(x + 3, y - 4 - bob, 10, 18);
     const [dx, dy] = D[c.dir];
@@ -333,6 +420,78 @@ function drawTalkHint() {
   ctx.fillStyle = '#fff'; ctx.fillText(t, (SW - w) / 2 + 4, SH - 11);
 }
 
+function panel(x, y, w, h) {
+  ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+}
+function grintaBar(x, y, w, val, max) {
+  const r = Math.max(0, val / max);
+  ctx.fillStyle = '#404040'; ctx.fillRect(x, y, w, 5);
+  ctx.fillStyle = r > 0.5 ? '#40c048' : r > 0.2 ? '#e0c020' : '#e04030';
+  ctx.fillRect(x + 1, y + 1, Math.round((w - 2) * r), 3);
+}
+
+// Schermata di battaglia: avversario in alto a destra, tu di spalle in basso a sinistra
+function drawBattle() {
+  const b = battle, s = b.s;
+  ctx.fillStyle = '#f0f0d8'; ctx.fillRect(0, 0, SW, SH);
+  ctx.fillStyle = '#d8e8b0'; ctx.fillRect(0, 50, SW, 62);
+  ctx.fillStyle = '#a8c878';                           // pedane d'erba
+  ctx.beginPath(); ctx.ellipse(176, 72, 42, 9, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(64, 112, 50, 11, 0, 0, 7); ctx.fill();
+
+  // colpito = trema e lampeggia
+  const hit = who => b.shake && b.shake.who === who;
+  const dx = who => hit(who) ? (b.shake.t % 4 < 2 ? -3 : 3) : 0;
+  const visible = who => !hit(who) || b.shake.t % 6 >= 2;
+  if (visible('foe')) {
+    const f = b.strum > 0 ? Math.floor(b.strum / 6) % 3 : 0;   // mentre attacca suona
+    if (b.npc.image) drawFrame(b.npc.image, 0, f, 160 + dx('foe'), 74, 2);
+    else { ctx.fillStyle = b.npc.color; ctx.fillRect(166 + dx('foe'), 30, 20, 40); }
+  }
+  if (visible('me')) {
+    if (playerImg) drawFrame(playerImg, 1, 0, 48 + dx('me'), 120, 2);
+    else { ctx.fillStyle = '#3050c0'; ctx.fillRect(54 + dx('me'), 72, 20, 40); }
+  }
+
+  ctx.textBaseline = 'top';
+  panel(6, 8, 104, 26);                                // grinta avversario
+  ctx.fillStyle = '#000'; ctx.font = 'bold 9px monospace'; ctx.fillText(s.nome, 11, 11);
+  ctx.font = '7px monospace'; ctx.fillText('GRINTA', 11, 23);
+  grintaBar(42, 24, 62, b.foeShow, s.grinta);
+  panel(128, 78, 106, 30);                             // la tua grinta
+  ctx.fillStyle = '#000'; ctx.font = 'bold 9px monospace'; ctx.fillText('TU', 133, 81);
+  if (b.brillo) { ctx.fillStyle = '#d06020'; ctx.fillText('BRILLO', 152, 81); ctx.fillStyle = '#000'; }
+  ctx.font = '7px monospace'; ctx.fillText('GRINTA', 133, 93);
+  grintaBar(164, 94, 64, b.meShow, GRINTA);
+  ctx.textAlign = 'right'; ctx.fillText(Math.round(b.meShow) + '/' + GRINTA, 228, 82); ctx.textAlign = 'left';
+
+  panel(4, 112, 232, 44);
+  ctx.fillStyle = '#000'; ctx.font = '10px monospace';
+  b.cells = null;
+  if (b.queue.length) {                                // messaggio
+    const cur = b.queue[0];
+    cur.t.slice(0, Math.floor(b.chars)).split('\n').forEach((l, i) => ctx.fillText(l, 12, 118 + i*14));
+    if (b.chars >= cur.t.length && Math.floor(Date.now() / 400) % 2) {
+      ctx.beginPath(); ctx.moveTo(222, 146); ctx.lineTo(230, 146); ctx.lineTo(226, 151); ctx.fill();
+    }
+  } else if (!b.end) {                                 // menu delle mosse, 2x2
+    (touch ? 'Tocca una\nmossa' : 'Cosa fai?').split('\n').forEach((l, i) => ctx.fillText(l, 12, 120 + i*14));
+    ctx.beginPath(); ctx.moveTo(88.5, 116); ctx.lineTo(88.5, 152); ctx.stroke();
+    b.cells = MOSSE.map((m, i) => {
+      const c = { x: 92 + (i % 2) * 72, y: 114 + Math.floor(i / 2) * 20, w: 72, h: 20 };
+      const label = m.usi ? m.nome + ' x' + b.usi[i] : m.nome;
+      ctx.fillStyle = m.usi && !b.usi[i] ? '#999' : '#000';
+      ctx.fillText((i === b.sel ? '▶ ' : '  ') + label, c.x + 2, c.y + 5);
+      return c;
+    });
+  }
+
+  // dissolvenza in entrata e in uscita
+  const a = b.fade > 0 ? b.fade / 30 : b.fadeOut > 0 ? 1 - b.fadeOut / 30 : 0;
+  if (a) { ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.fillRect(0, 0, SW, SH); }
+}
+
 function drawEditOverlay() {
   ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -354,6 +513,9 @@ function drawEditOverlay() {
 }
 
 function draw() {
+  const label = battle || dlg ? 'OK' : 'PARLA';        // il pulsante dice cosa fa adesso
+  if (talkBtn.textContent !== label) talkBtn.textContent = label;
+  if (battle) { talkBtn.classList.remove('pronto'); drawBattle(); return; }
   camX = Math.round(camera(player.px, SW, W*T));
   camY = Math.round(camera(player.py, SH, H*T));
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, SW, SH);
