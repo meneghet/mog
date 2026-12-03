@@ -2,42 +2,15 @@
 <html><head><meta charset="utf-8"><title>Gioco</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden}
-  body{display:grid;place-content:center;gap:12px;grid-template-areas:"screen"}
-  /* lo schermo si adatta alla finestra, al massimo 720x480 */
-  canvas{grid-area:screen;width:min(720px,100vw,150vh);aspect-ratio:3/2;image-rendering:pixelated;touch-action:none}
-
-  /* Comandi touch: si vedono solo sui dispositivi senza mouse */
-  #pad,#ab{display:none;user-select:none;-webkit-user-select:none;touch-action:none}
-  #pad{grid-area:pad;grid-template:repeat(3,56px)/repeat(3,56px)}
-  #pad button[data-k=ArrowUp]{grid-area:1/2} #pad button[data-k=ArrowLeft]{grid-area:2/1}
-  #pad button[data-k=ArrowRight]{grid-area:2/3} #pad button[data-k=ArrowDown]{grid-area:3/2}
-  #ab{grid-area:ab;place-items:center}
-  button{border:0;background:#333;color:#ccc;font:bold 20px sans-serif;border-radius:10px;
-         -webkit-tap-highlight-color:transparent}
-  button:active{background:#555}
-  #ab button{width:76px;height:76px;border-radius:50%;background:#a03040;color:#fff;font-size:15px}
-  /* pulsa quando sei davanti a qualcuno con cui parlare */
-  #ab button.pronto{animation:pronto .5s infinite alternate}
-  @keyframes pronto{to{transform:scale(1.12);background:#e04050}}
-  @media (pointer:coarse){
-    #pad,#ab{display:grid}
-    /* telefono in verticale: schermo sopra, comandi sotto */
-    body{grid-template-areas:"screen screen" "pad ab";align-content:start;padding-top:12px}
-    canvas{width:100vw}
-    /* telefono in orizzontale: croce a sinistra, schermo al centro, A a destra */
-    @media (orientation:landscape){
-      body{grid-template-areas:"pad screen ab";align-content:center;align-items:center;padding:0}
-      canvas{width:auto;height:calc(100vh - 8px)}
-    }
-  }
+  /* niente overflow:hidden: così sul telefono funziona il "tira giù per ricaricare" */
+  html,body{margin:0;height:100%;background:#000}
+  body{display:grid;place-content:center}
+  /* lo schermo si adatta alla finestra, al massimo 720x480.
+     manipulation: tocchi e scorrimento sì, zoom col doppio tocco no */
+  canvas{width:min(720px,100vw,150vh);aspect-ratio:3/2;image-rendering:pixelated;
+         touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
 </style></head><body>
 <canvas id="c" width="240" height="160"></canvas>
-<div id="pad">
-  <button data-k="ArrowUp">▲</button><button data-k="ArrowLeft">◀</button>
-  <button data-k="ArrowRight">▶</button><button data-k="ArrowDown">▼</button>
-</div>
-<div id="ab"><button data-k="z">PARLA</button></div>
 <script>const NPCS = [], CARTELLI = [], SFIDE = {}; let GRINTA = 30, MOSSE = [];</script>
 <!-- Un file per personaggio. L'ordine conta: le posizioni in mappa.json lo seguono,
      quindi i personaggi nuovi vanno aggiunti in fondo -->
@@ -369,16 +342,6 @@ function drawMark() {
   });
 }
 
-// Pulsanti sullo schermo: tenere premuto = tasto tenuto, come sulla tastiera
-document.querySelectorAll('#pad button, #ab button').forEach(b => {
-  const k = b.dataset.k;
-  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(k); });
-  const up = () => held.delete(k);
-  b.addEventListener('pointerup', up);
-  b.addEventListener('pointercancel', up);
-  b.addEventListener('contextmenu', e => e.preventDefault());
-});
-
 // Modalità modifica: clic = muro sì/no, tasto destro = punto di partenza,
 // Maiusc+clic = mette il primo NPC non ancora piazzato / toglie l'NPC cliccato,
 // Ctrl+clic = lo stesso per i cartelli
@@ -589,24 +552,15 @@ function drawDialog() {
   }
 }
 
-// Suggerimento quando sei davanti a un NPC: fumetto "!" sulla sua testa,
-// scritta in basso e pulsante PARLA che pulsa (telefono)
-const talkBtn = document.querySelector('#ab button');
+// Suggerimento quando sei davanti a un NPC, un cartello o una porta: fumetto "!"
 function drawTalkHint() {
   const n = !dlg && !edit && !player.moving ? npcInFront() : null;
-  talkBtn.classList.toggle('pronto', !!n);
   if (!n) return;
   const bob = Math.floor(Date.now() / 300) % 2;          // il fumetto saltella
   const sx = n.px - camX + 3, sy = n.py - camY - (n.cartello ? 13 : 22) - bob;
   ctx.fillStyle = '#fff'; ctx.fillRect(sx, sy, 10, 11);
   ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.strokeRect(sx + 0.5, sy + 0.5, 9, 10);
   ctx.fillStyle = '#d02030'; ctx.fillRect(sx + 4, sy + 2, 2, 5); ctx.fillRect(sx + 4, sy + 8, 2, 1);
-  if (!touch) return;                                  // da computer basta il "!"
-  const azione = n.azione || (n.cartello ? 'leggere' : 'parlare');   // es. azione: 'entrare' per le porte
-  const t = 'Tocca PARLA per ' + azione;
-  const w = t.length*CW + 10, x = Math.floor((SW - w) / 2);
-  ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(x, SH - 15, w, 13);
-  text(t, x + 5, SH - 17, '#f8f8f8', '#505050');
 }
 
 function grintaBar(x, y, w, val, max) {
@@ -704,9 +658,7 @@ function drawEditOverlay() {
 }
 
 function draw() {
-  const label = battle || dlg ? 'OK' : 'PARLA';        // il pulsante dice cosa fa adesso
-  if (talkBtn.textContent !== label) talkBtn.textContent = label;
-  if (battle) { talkBtn.classList.remove('pronto'); drawBattle(); return; }
+  if (battle) { drawBattle(); return; }
   camX = Math.round(camera(player.px, SW, W*T));
   camY = Math.round(camera(player.py, SH, H*T));
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, SW, SH);
