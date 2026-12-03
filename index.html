@@ -1,10 +1,40 @@
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Gioco</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
-  body{margin:0;background:#000;display:flex;justify-content:center;align-items:center;height:100vh}
-  canvas{width:720px;height:480px;image-rendering:pixelated}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  body{display:grid;place-content:center;gap:12px;grid-template-areas:"screen"}
+  /* lo schermo si adatta alla finestra, al massimo 720x480 */
+  canvas{grid-area:screen;width:min(720px,100vw,150vh);aspect-ratio:3/2;image-rendering:pixelated}
+
+  /* Comandi touch: si vedono solo sui dispositivi senza mouse */
+  #pad,#ab{display:none;user-select:none;-webkit-user-select:none;touch-action:none}
+  #pad{grid-area:pad;grid-template:repeat(3,56px)/repeat(3,56px)}
+  #pad button[data-k=ArrowUp]{grid-area:1/2} #pad button[data-k=ArrowLeft]{grid-area:2/1}
+  #pad button[data-k=ArrowRight]{grid-area:2/3} #pad button[data-k=ArrowDown]{grid-area:3/2}
+  #ab{grid-area:ab;place-items:center}
+  button{border:0;background:#333;color:#ccc;font:bold 20px sans-serif;border-radius:10px;
+         -webkit-tap-highlight-color:transparent}
+  button:active{background:#555}
+  #ab button{width:72px;height:72px;border-radius:50%;background:#a03040;color:#fff}
+  @media (pointer:coarse){
+    #pad,#ab{display:grid}
+    /* telefono in verticale: schermo sopra, comandi sotto */
+    body{grid-template-areas:"screen screen" "pad ab";align-content:start;padding-top:12px}
+    canvas{width:100vw}
+    /* telefono in orizzontale: croce a sinistra, schermo al centro, A a destra */
+    @media (orientation:landscape){
+      body{grid-template-areas:"pad screen ab";align-content:center;align-items:center;padding:0}
+      canvas{width:auto;height:calc(100vh - 8px)}
+    }
+  }
 </style></head><body>
 <canvas id="c" width="240" height="160"></canvas>
+<div id="pad">
+  <button data-k="ArrowUp">▲</button><button data-k="ArrowLeft">◀</button>
+  <button data-k="ArrowRight">▶</button><button data-k="ArrowDown">▼</button>
+</div>
+<div id="ab"><button data-k="z">A</button></div>
 <script>
 const T = 16, SW = 240, SH = 160;  // tile 16px, schermo 240x160
 // Spritesheet del personaggio: colonne = fotogrammi (fermo, passo 1, passo 2),
@@ -18,19 +48,26 @@ ctx.imageSmoothingEnabled = false;
 // colonna "fermo"); se il file manca si vede un rettangolo del colore indicato.
 // Le posizioni non stanno qui ma in mappa.json (Maiusc+clic in modalità modifica).
 const NPCS = [
-  { img: 'img/pg/girl_2.png', color: '#c04040', verso: 3, dialog: [
-    { t: "Ciao! Benvenuto in ufficio." },
-    { t: "Hai già preso il caffè\nstamattina?",
+// Testi: al massimo 3 righe per riquadro e circa 35 caratteri per riga (\n = a capo).
+  { img: 'img/pg/girl_2.png', color: '#c04040', verso: 3, dialog: [   // guarda i fiori
+    { t: "Sto lavorando all'orto\ncittadino, mi dai una mano?",
       choices: [
-        { label: "Sì", reply: [{ t: "Ottimo, allora sei\noperativo!" }] },
-        { label: "No", reply: [{ t: "Corri alla macchinetta\nprima che sia tardi!" }] },
+        { label: "Certo!", reply: [{ t: "Grazie mille! Con due mani\nin più si fa prima." }] },
+        { label: "Ora non posso", reply: [{ t: "Nessun problema!\nPassa quando vuoi." }] },
       ] },
   ] },
-  { img: 'img/pg/old_man.png', color: '#40a040', dialog: [
-    { t: "Sono il secondo NPC.\nCambia il mio dialogo!" },
+  { img: 'img/pg/old_man.png', color: '#40a040', dialog: [            // guarda il mare
+    { t: "Ah qua ghe gera e piscine\nma i ga cavà tutto..." },
   ] },
-  { img: 'img/pg/guitar_boy.png', color: '#c0a030', dialog: [   // guarda solo in giù
-    { t: "Sono il terzo NPC.\nCambia il mio dialogo!" },
+  { img: 'img/pg/guitar_boy.png', color: '#c0a030', dialog: [         // guarda solo in giù
+    { t: "Bro sto suonando la chitarra,\nvuoi unirti?",
+      choices: [
+        { label: "Sì dai", reply: [
+          { t: "Top vecchio!!" },
+          { t: "Oh però sarebbe bello\navere una sala prove..." },
+        ] },
+        { label: "No grazie", reply: [] },
+      ] },
   ] },
 ];
 
@@ -106,8 +143,14 @@ function walkable(x, y) {
 const keyOf = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
 addEventListener('keydown', e => {
   const k = keyOf(e);
-  held.add(k);
   if (k.startsWith('Arrow')) e.preventDefault();
+  press(k);
+});
+addEventListener('keyup', e => held.delete(keyOf(e)));
+
+// Pressione di un tasto: arriva dalla tastiera o dai pulsanti sullo schermo (telefono)
+function press(k) {
+  held.add(k);
   const ok = k === 'z' || k === 'Enter';
   if (dlg) {
     const cur = dlg.queue[0], done = dlg.chars >= cur.t.length;
@@ -134,8 +177,17 @@ addEventListener('keydown', e => {
       dlg = { queue: n.dialog.slice(), chars: 0, sel: 0, npc: n };
     }
   }
+}
+
+// Pulsanti sullo schermo: tenere premuto = tasto tenuto, come sulla tastiera
+document.querySelectorAll('#pad button, #ab button').forEach(b => {
+  const k = b.dataset.k;
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(k); });
+  const up = () => held.delete(k);
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', up);
+  b.addEventListener('contextmenu', e => e.preventDefault());
 });
-addEventListener('keyup', e => held.delete(keyOf(e)));
 
 // Modalità modifica: clic = muro sì/no, tasto destro = punto di partenza,
 // Maiusc+clic = mette il primo NPC non ancora piazzato / toglie l'NPC cliccato
@@ -211,12 +263,15 @@ function drawDialog() {
   cur.t.slice(0, Math.floor(dlg.chars)).split('\n')
        .forEach((l, i) => ctx.fillText(l, 12, 118 + i*14));
   if (cur.choices && dlg.chars >= cur.t.length) {
+    // il riquadro delle scelte si allarga in base alla scelta più lunga
     const h = cur.choices.length*14 + 8;
-    ctx.fillStyle = '#fff'; ctx.fillRect(170, 108-h, 66, h);
-    ctx.strokeRect(170.5, 108.5-h, 65, h-1);
+    const w = Math.ceil(Math.max(...cur.choices.map(c => ctx.measureText('▶ ' + c.label).width))) + 14;
+    const bx = 236 - w;
+    ctx.fillStyle = '#fff'; ctx.fillRect(bx, 108-h, w, h);
+    ctx.strokeRect(bx + 0.5, 108.5-h, w - 1, h-1);
     ctx.fillStyle = '#000';
     cur.choices.forEach((c, i) =>
-      ctx.fillText((i === dlg.sel ? '▶' : '  ') + c.label, 176, 108 - h + 5 + i*14));
+      ctx.fillText((i === dlg.sel ? '▶ ' : '  ') + c.label, bx + 6, 108 - h + 5 + i*14));
   }
 }
 
